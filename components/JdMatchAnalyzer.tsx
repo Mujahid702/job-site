@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
-import { getJdMatches, addJdMatch } from "@/lib/db/resume";
+import { getResumeScans, getJdMatches, addJdMatch } from "@/lib/db/resume";
 import { getScopedKey } from "@/lib/security/LocalStorage";
 import RemainingUsageBadge from "./RemainingUsageBadge";
 import UpgradeBanner from "./UpgradeBanner";
@@ -175,45 +175,118 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
   const [cachedResumeTimestamp, setCachedResumeTimestamp] = useState<string>("");
   const [jdValidationError, setJdValidationError] = useState<string | null>(null);
 
-  // Synchronize resume scan cache
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedText = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId));
-      if (savedText) {
-        setResumeInputMode("saved");
-        setCachedResumeName(localStorage.getItem(getScopedKey("last_analyzed_resume_name", userId)) || "Resume");
-        setCachedResumeTimestamp(localStorage.getItem(getScopedKey("last_analyzed_resume_timestamp", userId)) || "");
-      } else {
-        setResumeInputMode("upload");
-        setCachedResumeName("");
-        setCachedResumeTimestamp("");
+  // Resolves the latest available scanned resume with multi-layer fallback
+  const resolveCachedResume = useCallback(() => {
+    if (typeof window === "undefined") return { text: "", name: "", timestamp: "" };
+
+    // 1. Primary check: scoped key for current user
+    let text = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId));
+    let name = localStorage.getItem(getScopedKey("last_analyzed_resume_name", userId));
+    let timestamp = localStorage.getItem(getScopedKey("last_analyzed_resume_timestamp", userId));
+
+    // 2. Secondary check: guest key if logged in user has no scoped cache yet
+    if (!text && userId) {
+      text = localStorage.getItem(getScopedKey("last_analyzed_resume_text", null));
+      name = localStorage.getItem(getScopedKey("last_analyzed_resume_name", null));
+      timestamp = localStorage.getItem(getScopedKey("last_analyzed_resume_timestamp", null));
+    }
+
+    // 3. Fallback: unscoped legacy key
+    if (!text) {
+      text = localStorage.getItem("last_analyzed_resume_text");
+      name = localStorage.getItem("last_analyzed_resume_name");
+      timestamp = localStorage.getItem("last_analyzed_resume_timestamp");
+    }
+
+    // 4. Fallback: check resume_os_snapshots in localStorage
+    if (!text) {
+      const snapshotKeys = [
+        getScopedKey("resume_os_snapshots", userId),
+        userId ? `resume_os_snapshots_${userId}` : null,
+        "resume_os_snapshots_guest"
+      ].filter(Boolean) as string[];
+
+      for (const key of snapshotKeys) {
+        const stored = localStorage.getItem(key);
+        if (stored) {
+          try {
+            const list = JSON.parse(stored);
+            if (Array.isArray(list) && list.length > 0) {
+              const latestWithText = [...list].reverse().find((s: any) => s.rawText && typeof s.rawText === "string" && s.rawText.trim().length > 0);
+              if (latestWithText) {
+                text = latestWithText.rawText;
+                name = latestWithText.version || "Latest Scanned Resume";
+                timestamp = latestWithText.date || new Date().toISOString();
+                // Cache it so future lookups are instantaneous
+                localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), text!);
+                localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), name!);
+                if (timestamp) localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), timestamp);
+                break;
+              }
+            }
+          } catch {}
+        }
       }
     }
+
+    return {
+      text: text || "",
+      name: name || (text ? "Scanned Resume" : ""),
+      timestamp: timestamp || ""
+    };
   }, [userId]);
+
+  const syncResumeCache = useCallback(() => {
+    const cached = resolveCachedResume();
+    if (cached.text) {
+      setResumeInputMode("saved");
+      setCachedResumeName(cached.name);
+      setCachedResumeTimestamp(cached.timestamp);
+      return true;
+    } else {
+      setResumeInputMode("upload");
+      setCachedResumeName("");
+      setCachedResumeTimestamp("");
+      return false;
+    }
+  }, [resolveCachedResume]);
+
+  // Synchronize resume scan cache on mount, userId change, and fallback to Supabase
+  useEffect(() => {
+    const found = syncResumeCache();
+    // If not found in localStorage and user is authenticated, query Supabase for latest scan
+    if (!found && userId) {
+      getResumeScans(userId).then(scans => {
+        if (scans && scans.length > 0) {
+          const latest = scans.find(s => s.analysis?.rawText);
+          if (latest && latest.analysis?.rawText) {
+            const scanText = latest.analysis.rawText;
+            const scanName = latest.resume_name || "ATS Scanned Resume";
+            const scanTime = latest.created_at || new Date().toISOString();
+            localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), scanText);
+            localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), scanName);
+            localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), scanTime);
+            setResumeInputMode("saved");
+            setCachedResumeName(scanName);
+            setCachedResumeTimestamp(scanTime);
+          }
+        }
+      }).catch(e => console.warn("Supabase resume check error:", e));
+    }
+  }, [userId, syncResumeCache]);
 
   useEffect(() => {
     const handleResumeUpdate = () => {
       setResult(null);
       setOptimizeResult(null);
-      if (typeof window !== "undefined") {
-        const savedText = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId));
-        if (savedText) {
-          setResumeInputMode("saved");
-          setCachedResumeName(localStorage.getItem(getScopedKey("last_analyzed_resume_name", userId)) || "Resume");
-          setCachedResumeTimestamp(localStorage.getItem(getScopedKey("last_analyzed_resume_timestamp", userId)) || "");
-        } else {
-          setResumeInputMode("upload");
-          setCachedResumeName("");
-          setCachedResumeTimestamp("");
-        }
-      }
+      syncResumeCache();
     };
 
     window.addEventListener("active_resume_updated", handleResumeUpdate);
     return () => {
       window.removeEventListener("active_resume_updated", handleResumeUpdate);
     };
-  }, [userId]);
+  }, [syncResumeCache]);
 
   useEffect(() => {
     if (!activeTaskId) return;
@@ -238,7 +311,8 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
           
           let resumeTextToSend = "";
           if (resumeInputMode === "saved") {
-            resumeTextToSend = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId)) || "";
+            const cached = resolveCachedResume();
+            resumeTextToSend = cached.text;
           }
 
           saveToHistory(
@@ -516,12 +590,12 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
     
     let resumeTextToSend = "";
     if (resumeInputMode === "saved") {
-      const savedText = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId));
-      if (!savedText) {
+      const cached = resolveCachedResume();
+      if (!cached.text) {
         setErrorMsg("No previously analyzed resume text found. Please upload a resume file instead, or complete a scan in the ATS Resume Analyzer first.");
         return;
       }
-      resumeTextToSend = savedText;
+      resumeTextToSend = cached.text;
     }
 
     if (resumeInputMode === "upload" && !uploadedFile) {
@@ -583,7 +657,8 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
     
     let resumeTextToSend = "";
     if (resumeInputMode === "saved") {
-      resumeTextToSend = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId)) || "";
+      const cached = resolveCachedResume();
+      resumeTextToSend = cached.text || "";
     } else {
       // Re-use mock or cached if uploaded
       resumeTextToSend = "Uploaded resume content";
@@ -671,7 +746,10 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
                   Upload File
                 </button>
                 <button
-                  onClick={() => setResumeInputMode("saved")}
+                  onClick={() => {
+                    syncResumeCache();
+                    setResumeInputMode("saved");
+                  }}
                   className={cn(
                     "py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
                     resumeInputMode === "saved"
@@ -728,19 +806,29 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
               </div>
             ) : (
               <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl space-y-3">
-                <div className="flex items-center gap-2 text-indigo-600">
-                  <Cpu className="w-4 h-4" />
-                  <span className="text-xs font-black uppercase tracking-wider">Active Resume Loaded</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-indigo-600">
+                    <Cpu className="w-4 h-4" />
+                    <span className="text-xs font-black uppercase tracking-wider">Active Resume Loaded</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => syncResumeCache()}
+                    title="Refresh cached scan"
+                    className="p-1 text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
                 </div>
                 {cachedResumeName ? (
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-3.5 h-3.5 text-slate-400" />
+                      <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span className="text-xs font-bold text-slate-700 truncate">{cachedResumeName}</span>
                     </div>
                     {cachedResumeTimestamp && (
                       <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="text-[10px] text-slate-500 font-semibold">
                           Scanned: {new Date(cachedResumeTimestamp).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                         </span>
@@ -751,9 +839,20 @@ export default function JdMatchAnalyzer({ onScoreUpdate, onTabChange, onMatchCom
                     </p>
                   </div>
                 ) : (
-                  <p className="text-[10px] text-amber-600 font-bold leading-relaxed">
-                    No resume has been scanned yet. Please complete a scan in the ATS Resume Analyzer first, or upload a file above.
-                  </p>
+                  <div className="space-y-2">
+                    <p className="text-[10px] text-amber-600 font-bold leading-relaxed">
+                      No resume has been scanned yet. Please complete a scan in the ATS Resume Analyzer first, or upload a file above.
+                    </p>
+                    {onTabChange && (
+                      <button
+                        type="button"
+                        onClick={() => onTabChange("ats")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                      >
+                        <Sparkles className="w-3 h-3" /> Go to ATS Resume Analyzer
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}

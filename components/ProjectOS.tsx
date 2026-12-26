@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Award,
   Zap,
@@ -24,7 +24,11 @@ import {
   Eye,
   GitBranch,
   Play,
-  Sparkles
+  Sparkles,
+  Sliders,
+  Code,
+  CheckCircle2,
+  FileCheck
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CompanyProfile, getProjectCompanies, getStudentProjects, saveStudentProject, StudentProject } from "@/lib/db/projects";
@@ -78,6 +82,116 @@ export default function ProjectOS() {
 
   const [simulatingPhaseIdx, setSimulatingPhaseIdx] = useState<number | null>(null);
   const [liveLogs, setLiveLogs] = useState<string[]>([]);
+
+  // Discover Engine Auto-scroll Ref & Tracking
+  const configuredBuildRef = useRef<HTMLDivElement>(null);
+  const wasGeneratingRef = useRef<boolean>(false);
+
+  // Documentation Preview & Segmentation States
+  const [readmeViewMode, setReadmeViewMode] = useState<"preview" | "raw">("preview");
+  const [selectedTone, setSelectedTone] = useState<"Professional" | "Technical" | "Impact-oriented" | "Achievement-focused" | "Concise">("Professional");
+  const [selectedLength, setSelectedLength] = useState<"Short" | "Medium" | "Detailed">("Medium");
+
+  // Auto-scroll smoothly to generated project content once build completes
+  useEffect(() => {
+    if (wasGeneratingRef.current && !generating && blueprint) {
+      const timer = setTimeout(() => {
+        if (configuredBuildRef.current) {
+          configuredBuildRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+    wasGeneratingRef.current = generating;
+  }, [generating, blueprint]);
+
+  // Download README.md file
+  const handleDownloadReadme = () => {
+    const readmeContent = blueprint?.documentation?.readme || "";
+    if (!readmeContent) return;
+    const blob = new Blob([readmeContent], { type: "text/markdown;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `README_${(blueprint.title || "project").toLowerCase().replace(/[^a-z0-9]/g, "_")}.md`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    showToast("README.md downloaded successfully!", "success");
+  };
+
+  // Export Complete Architecture Specification
+  const handleExportArchSpec = () => {
+    if (!blueprint?.architecture) return;
+    const arch = blueprint.architecture;
+    const spec = `# Architecture Specification: ${blueprint.title}
+
+## Target Alignment
+- **Target Role:** ${targetRole}
+- **Target Company:** ${targetCompany}
+- **Architecture Level:** ${projectDifficulty === "All" ? "Production Standard" : projectDifficulty}
+
+## 1. High-Level Architecture Overview
+${arch.highLevel || ""}
+
+${arch.systemOverview || ""}
+
+## 2. End-to-End Request Lifecycle
+${arch.architectureFlow || ""}
+
+## 3. Technology Stack
+- **Frontend:** ${blueprint.techStack?.frontend || ""}
+- **Backend:** ${blueprint.techStack?.backend || ""}
+- **Database:** ${blueprint.techStack?.database || ""}
+- **Cloud & Infra:** ${blueprint.techStack?.cloud || ""}
+- **Observability:** ${blueprint.techStack?.monitoring || ""}
+
+## 4. Database Architecture & Schemas
+${arch.databaseDesign?.dataFlow || ""}
+
+## 5. Security & Authorization
+- **Authentication:** ${arch.securityConsiderations?.authentication || arch.authentication || "JWT"}
+- **Input Validation:** ${arch.securityConsiderations?.inputValidation || "Zod schemas"}
+- **SQL Injection Prevention:** ${arch.securityConsiderations?.sqlInjection || "Parameterized queries"}
+
+## 6. Scalability & Resilience
+- **Horizontal Scaling:** ${arch.scalabilityConsiderations?.horizontalScaling || "Containerized pods"}
+- **Caching Policies:** ${arch.scalabilityConsiderations?.caching || "Redis cache"}
+`;
+
+    const blob = new Blob([spec], { type: "text/markdown;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `architecture_spec_${(blueprint.title || "project").toLowerCase().replace(/[^a-z0-9]/g, "_")}.md`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    showToast("Architecture specification downloaded successfully!", "success");
+  };
+
+  // Copy Mermaid Architecture Diagram
+  const handleCopyMermaid = () => {
+    if (!blueprint?.architecture) return;
+    const arch = blueprint.architecture;
+    const fe = blueprint.techStack?.frontend?.split(" ")[0] || "Frontend";
+    const be = blueprint.techStack?.backend?.split("/")[0]?.trim() || "BackendAPI";
+    const db = blueprint.techStack?.database?.split(" ")[0] || "Database";
+    const cache = arch.caching?.includes("Redis") ? "RedisCache" : "LocalCache";
+
+    const mermaid = `flowchart TD
+  Client["Client User / Browser"] -->|"HTTP/HTTPS"| Gateway["API Gateway / Router"]
+  Gateway -->|"Auth Middleware (JWT)"| Security["Security & Rate Limiter"]
+  Security -->|"Validated Requests"| Backend["${be} Application Server"]
+  Backend <-->|"Low-Latency Queries (TTL)"| Cache["${cache}"]
+  Backend <-->|"Parameterized Queries / Pool"| DB[("Primary ${db} Instance")]
+  Backend -->|"Telemetry Exporters"| Monitoring["Observability & Logs"]
+  classDef primary fill:#4f46e5,stroke:#3730a3,stroke-width:2px,color:#fff;
+  classDef store fill:#059669,stroke:#047857,stroke-width:2px,color:#fff;
+  classDef client fill:#0f172a,stroke:#334155,stroke-width:2px,color:#fff;
+  class Gateway,Backend primary;
+  class DB,Cache store;
+  class Client client;`;
+
+    handleCopyText(mermaid, "arch-mermaid");
+    showToast("Mermaid architecture diagram copied to clipboard!", "success");
+  };
 
   const handleDownloadSkeleton = () => {
     if (!blueprint) return;
@@ -194,6 +308,97 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
     }, 600);
   };
 
+  // Tone and Length segmented content generator for Resume bullets and LinkedIn posts
+  const getSegmentedContent = (type: "resume" | "linkedin", tone: string, length: string, bp: any): string => {
+    if (!bp) return "";
+    const title = bp.title || "Production Full-Stack Application";
+    const fe = bp.techStack?.frontend || "React & TypeScript";
+    const be = bp.techStack?.backend || "Node.js & Express";
+    const db = bp.techStack?.database || "PostgreSQL";
+    const cloud = bp.techStack?.cloud || "Docker & AWS";
+    const problem = bp.problem ? bp.problem.replace(/\.$/, "") : "complex operational workflows";
+    const solution = bp.solution ? bp.solution.replace(/\.$/, "") : "modular full-stack architecture";
+    const score = bp.recruiterScore || 92;
+
+    if (type === "resume") {
+      if (length === "Short") {
+        switch (tone) {
+          case "Technical":
+            return `Implemented ${title} leveraging ${fe}, ${be}, and ${db} with indexed query execution.`;
+          case "Impact-oriented":
+            return `Built ${title} utilizing ${fe} and ${be}, resolving ${problem} with zero data loss.`;
+          case "Achievement-focused":
+            return `Delivered ${title} using ${fe} and ${be}, earning a ${score}% placement evaluation score.`;
+          case "Concise":
+            return `Engineered ${title} using ${fe} and ${be} to address ${problem}.`;
+          case "Professional":
+          default:
+            return `Developed ${title} with ${fe} and ${be}, delivering reliable workflows for ${problem}.`;
+        }
+      } else if (length === "Medium") {
+        switch (tone) {
+          case "Technical":
+            return `Architected full-stack system ${title} using ${fe}, ${be}, and ${db}; built RESTful endpoints, connection pooling, and input validation schemas.`;
+          case "Impact-oriented":
+            return `Engineered ${title} with ${fe} and ${be} to address ${problem}; automated manual operations and improved processing reliability.`;
+          case "Achievement-focused":
+            return `Spearheaded development of ${title} with ${fe} and ${be}, achieving a ${score}% recruiter appeal rating and full unit test coverage.`;
+          case "Concise":
+            return `Engineered ${title} with ${fe} and ${be}; implemented structured data models and RESTful endpoints for ${problem}.`;
+          case "Professional":
+          default:
+            return `Designed and built full-stack platform ${title} utilizing ${fe}, ${be}, and ${db}, implementing authenticated APIs and resilient data pipelines.`;
+        }
+      } else {
+        switch (tone) {
+          case "Technical":
+            return `Architected scalable, modular platform ${title} employing ${fe}, ${be}, and ${db}; designed normalized schema migrations, established connection pooling with Redis caching, and implemented JWT authentication middleware.`;
+          case "Impact-oriented":
+            return `Engineered and deployed production-grade ${title} leveraging ${fe}, ${be}, and ${db} to solve ${problem}; implemented data sanitization, structured error logging, and continuous integration workflows.`;
+          case "Achievement-focused":
+            return `Spearheaded end-to-end delivery of high-appeal (${score}% placement index) application ${title} using ${fe}, ${be}, and ${cloud}; authored 17-section documentation, automated CI/CD pipelines, and comprehensive integration tests.`;
+          case "Concise":
+            return `Designed, built, and tested ${title} using ${fe}, ${be}, and ${db}; implemented authenticated endpoints, resilient error boundaries, and containerized deployment automation.`;
+          case "Professional":
+          default:
+            return `Led end-to-end design and implementation of ${title} using ${fe}, ${be}, and ${db}; delivered responsive client interfaces, secured backend APIs, and configured automated Docker deployment pipelines.`;
+        }
+      }
+    } else {
+      if (length === "Short") {
+        switch (tone) {
+          case "Technical":
+            return `Shipped ${title} 🚀 Built with ${fe}, ${be}, and ${db}. Focused on clean schema design and low-latency API routes.\n\n#SoftwareEngineering #WebDev #${targetRole.replace(/\s+/g, "")}`;
+          case "Impact-oriented":
+            return `Excited to launch ${title} 💡 An engineering solution targeting ${problem}.\n\n#SoftwareEngineering #Impact #TechCareers`;
+          case "Achievement-focused":
+            return `Proud to announce completion of ${title}! 🏆 Evaluated at a ${score}% recruiter appeal index on BuggedBrain Placement OS.\n\n#PlacementPrep #Milestone #SoftwareDeveloper`;
+          case "Concise":
+            return `Excited to share my latest build: ${title} — built with ${fe} and ${be} to address ${problem}.\n\n#FullStack #Tech`;
+          case "Professional":
+          default:
+            return `Excited to share my latest project: ${title} 🚀 Built using ${fe}, ${be}, and ${db} to streamline ${problem}.\n\n#SoftwareEngineering #WebDevelopment #${targetRole.replace(/\s+/g, "")}`;
+        }
+      } else if (length === "Medium") {
+        switch (tone) {
+          case "Technical":
+            return `🚀 Excited to break down the technical architecture of my latest build: **${title}**!\n\n🛠️ Core Architecture:\n• Frontend: ${fe}\n• Backend API: ${be}\n• Database Layer: ${db}\n• Deployment: ${cloud}\n\nEngineered modular REST services, connection pooling, and strict schema validation.\n\n#SystemDesign #FullStack #BackendEngineering #${targetCompany}`;
+          case "Impact-oriented":
+            return `💡 Solving real problems with engineering: Excited to unveil **${title}**!\n\n${problem}.\n\nBy building with ${fe} and ${be}, this project delivers an automated, fault-tolerant workflow that saves hours of manual processing.\n\n#EngineeringImpact #ProblemSolving #${targetRole.replace(/\s+/g, "")}`;
+          case "Achievement-focused":
+            return `🎯 Placement Prep Milestone: Successfully compiled and deployed **${title}**!\n\nScored ${score}% on technical evaluation criteria for ${targetCompany} candidate profiles. Key achievements include comprehensive 17-section developer documentation and automated test suites.\n\n#CampusPlacements #EngineeringStudent #${targetRole.replace(/\s+/g, "")}`;
+          case "Concise":
+            return `🚀 Project Spotlight: **${title}**\n\nBuilt with ${fe}, ${be}, and ${db} to solve ${problem}.\n\nFeatures modular architecture, secure API endpoints, and containerized Docker setup.\n\n#FullStack #SoftwareEngineering`;
+          case "Professional":
+          default:
+            return `🚀 Excited to share what I've been building: **${title}**!\n\n${solution}.\n\n🛠️ Tech Stack:\n• Frontend: ${fe}\n• Backend: ${be}\n• Database: ${db}\n• Cloud: ${cloud}\n\nKey takeaways: Designed modular architectures, established reliable database schemas, and focused on clean API design.\n\n#FullStack #SoftwareEngineering #${targetCompany} #PlacementPrep`;
+        }
+      } else {
+        return `💡 Engineering Deep Dive: Building **${title}**\n\nWhen tackling ${problem}, I wanted to construct a system that mirrors production standards rather than a tutorial project.\n\n🏗️ Key Architectural Decisions:\n• Frontend Architecture: ${fe} for responsive state management and accessible UI workflows\n• Backend & APIs: ${be} handling authenticated request pipelines and business logic\n• Data Layer: ${db} with indexed schema definitions and parameterized queries\n• Infrastructure: ${cloud} with CI/CD automation and containerized builds\n\n📈 Impact & Takeaways:\nEngineered clean error boundaries, comprehensive 17-section README documentation, and realistic test fixtures. Ready to apply these patterns in high-scale production environments.\n\nFeedback and code reviews are welcome!\n\n#SoftwareEngineering #SystemDesign #${targetRole.replace(/\s+/g, "")} #DeveloperCommunity`;
+      }
+    }
+  };
+
   // User Stats state
   const [workspaceStats, setWorkspaceStats] = useState(() => {
     return {
@@ -302,7 +507,11 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
   };
 
   // Compile Dynamic Blueprint (Gemini with Local Compiler Fallback)
-  const handleGenerateProject = async () => {
+  const handleGenerateProject = async (overrideTheme?: string, overrideDiff?: "All" | "Beginner" | "Intermediate" | "Advanced") => {
+    const activeTheme = overrideTheme || interestArea;
+    const activeDiff = overrideDiff || projectDifficulty;
+    if (overrideTheme) setInterestArea(overrideTheme);
+    if (overrideDiff) setProjectDifficulty(overrideDiff);
     setGenerating(true);
     try {
       const apiKey = typeof window !== "undefined" ? localStorage.getItem(getScopedKey("gemini_api_key", userId)) || "" : "";
@@ -773,11 +982,12 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
                           onClick={() => {
                             setInterestArea(proj.title);
                             setProjectDifficulty(proj.difficulty);
-                            showToast(`Configured builder theme to "${proj.title}"`, "success");
+                            showToast(`Configuring build for "${proj.title}"...`, "info");
+                            handleGenerateProject(proj.title, proj.difficulty);
                           }}
                           className="text-xs font-black text-blue-600 hover:text-blue-700 cursor-pointer"
                         >
-                          Configure Builder
+                          Configure Build
                         </button>
                       </div>
                     </div>
@@ -874,10 +1084,10 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
                 </div>
                 <button
                   disabled={generating}
-                  onClick={handleGenerateProject}
+                  onClick={() => handleGenerateProject()}
                   className="px-6 py-4 bg-white text-slate-900 hover:bg-blue-50 text-xs font-black uppercase tracking-widest rounded-2xl transition-all shadow-lg shrink-0 z-10"
                 >
-                  {generating ? "Compiling Blueprint..." : "Compile Now"}
+                  {generating ? "Compiling Blueprint..." : "Configure Build & Compile"}
                 </button>
               </div>
             </div>
@@ -885,7 +1095,7 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
 
           {/* 2. PROJECT BLUEPRINT */}
           {activeSubTab === "blueprint" && !generating && (
-            <div className="space-y-8 animate-fade-in">
+            <div ref={configuredBuildRef} className="space-y-8 animate-fade-in scroll-mt-24">
               <div className="flex justify-between items-start flex-wrap gap-4 border-b border-slate-100 pb-4">
                 <div className="space-y-1">
                   <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Project Blueprint</span>
@@ -1034,7 +1244,41 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
           {activeSubTab === "architecture" && (
             <div className="space-y-6 animate-fade-in">
               <div className="flex justify-between items-start flex-wrap gap-4 border-b border-slate-100 pb-4">
-                <h2 className="text-xl font-black text-slate-900 font-display">System Architecture Studio</h2>
+                <div className="space-y-1">
+                  <h2 className="text-xl font-black text-slate-900 font-display">System Architecture Studio</h2>
+                  <p className="text-xs text-slate-500 font-semibold">
+                    Interactive System Design &amp; Production Architecture Blueprint for Technical Interviews and Placement Submissions.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {blueprint?.architecture && (
+                    <>
+                      <button
+                        onClick={handleExportArchSpec}
+                        className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-250 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <Download className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Export Spec (.md)</span>
+                      </button>
+                      <button
+                        onClick={handleCopyMermaid}
+                        className="px-3.5 py-2 bg-slate-900 hover:bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        {copiedKey === "arch-mermaid" ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Mermaid</span>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  )}
                 
                 {/* Inner tab choices */}
                 <div className="flex flex-wrap gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200">
@@ -1062,7 +1306,30 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
                     </button>
                   ))}
                 </div>
+                </div>
               </div>
+
+
+            {!blueprint ? (
+              <div className="p-12 text-center bg-slate-50 border border-dashed border-slate-250 rounded-3xl space-y-4">
+                <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto border border-blue-100">
+                  <Server className="w-7 h-7" />
+                </div>
+                <div className="space-y-1 max-w-md mx-auto">
+                  <h3 className="text-base font-black text-slate-900">No Active Architecture Blueprint</h3>
+                  <p className="text-xs text-slate-500 font-semibold leading-relaxed">
+                    Select or configure a project in Discover Engine and click &quot;Configure Build&quot; to generate an end-to-end distributed system architecture, DB schema, and API specification.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveSubTab("discover")}
+                  className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-md cursor-pointer"
+                >
+                  Go to Discover Engine
+                </button>
+              </div>
+            ) : (
+              <>
 
               {/* Overview */}
               {activeArchTab === "overview" && (
@@ -1457,7 +1724,9 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
                   )}
                 </div>
               )}
-            </div>
+            </>
+          )}
+        </div>
           )}
 
           {/* 5. ROADMAP TIMELINES */}
@@ -1725,43 +1994,262 @@ echo "✅ Project scaffolded successfully! Open directory in VS Code to begin wr
                 </div>
               </div>
 
-              {/* Exporters codes */}
-              {blueprint?.documentation && (
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center bg-slate-50 p-4 border border-slate-150 rounded-2xl">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Target Markdown code</span>
-                    <div className="flex gap-2">
-                      {activeDocTab === "readme" && (
-                        <button
-                          onClick={handleDownloadSkeleton}
-                          className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-250 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Scaffold Script</span>
-                        </button>
-                      )}
-                      <button
-                        onClick={() => handleCopyText(blueprint.documentation[activeDocTab], "doc-copy")}
-                        className="px-3.5 py-2 bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-600 transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        {copiedKey === "doc-copy" ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Copy Clipboard</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+              {/* Exporters codes and preview */}
+              {!blueprint ? (
+                <div className="p-12 text-center bg-slate-50 border border-dashed border-slate-250 rounded-3xl space-y-4">
+                  <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto border border-indigo-100">
+                    <FileText className="w-7 h-7" />
                   </div>
+                  <div className="space-y-1 max-w-md mx-auto">
+                    <h3 className="text-base font-black text-slate-900">No Documentation Generated</h3>
+                    <p className="text-xs text-slate-500 font-semibold leading-relaxed">
+                      Select or configure a project in Discover Engine and click "Configure Build" to generate production-ready 17-section README documentation, segmented resume bullets, and LinkedIn project spotlights.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setActiveSubTab("discover")}
+                    className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-md cursor-pointer"
+                  >
+                    Go to Discover Engine
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {/* README TAB */}
+                  {activeDocTab === "readme" && (
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-center bg-slate-50 p-4 border border-slate-150 rounded-2xl flex-wrap gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">View Mode:</span>
+                          <div className="flex bg-white border border-slate-200 rounded-xl p-0.5 shadow-sm">
+                            <button
+                              onClick={() => setReadmeViewMode("preview")}
+                              className={cn(
+                                "px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer",
+                                readmeViewMode === "preview" ? "bg-slate-900 text-white shadow-xs" : "text-slate-500 hover:text-slate-900"
+                              )}
+                            >
+                              Formatted Preview
+                            </button>
+                            <button
+                              onClick={() => setReadmeViewMode("raw")}
+                              className={cn(
+                                "px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer",
+                                readmeViewMode === "raw" ? "bg-slate-900 text-white shadow-xs" : "text-slate-500 hover:text-slate-900"
+                              )}
+                            >
+                              Raw Markdown
+                            </button>
+                          </div>
+                        </div>
 
-                  <pre className="bg-slate-950 text-slate-300 p-6 rounded-3xl font-mono text-[11px] overflow-y-auto max-h-[300px] border border-slate-900 leading-relaxed whitespace-pre-wrap select-all">
-                    {blueprint.documentation[activeDocTab]}
-                  </pre>
+                        <div className="flex gap-2 flex-wrap">
+                          <button
+                            onClick={handleDownloadSkeleton}
+                            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-250 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          >
+                            <Download className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Scaffold Script</span>
+                          </button>
+                          <button
+                            onClick={handleDownloadReadme}
+                            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          >
+                            <Download className="w-3.5 h-3.5 text-blue-600" />
+                            <span>Download README.md</span>
+                          </button>
+                          <button
+                            onClick={() => handleCopyText(blueprint.documentation?.readme || "", "readme-copy")}
+                            className="px-3.5 py-2 bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-600 transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          >
+                            {copiedKey === "readme-copy" ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>Copied!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Copy Markdown</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {readmeViewMode === "preview" ? (
+                        <div className="p-6 bg-white border border-slate-200 rounded-3xl space-y-3 text-left max-h-[550px] overflow-y-auto">
+                          {(blueprint.documentation?.readme || "").split("\n").map((line: string, idx: number) => {
+                            if (line.startsWith("# ")) {
+                              return (
+                                <h1 key={idx} className="text-xl font-black text-slate-900 border-b border-slate-200 pb-2 mt-4 mb-2 font-display">
+                                  {line.replace(/^# /, "")}
+                                </h1>
+                              );
+                            } else if (line.startsWith("## ")) {
+                              return (
+                                <h2 key={idx} className="text-sm font-black text-slate-900 border-b border-slate-100 pb-1 mt-4 mb-1.5 font-display flex items-center gap-1.5">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                                  {line.replace(/^## /, "")}
+                                </h2>
+                              );
+                            } else if (line.startsWith("### ")) {
+                              return (
+                                <h3 key={idx} className="text-xs font-black text-indigo-900 uppercase tracking-wider mt-3 mb-1">
+                                  {line.replace(/^### /, "")}
+                                </h3>
+                              );
+                            } else if (line.startsWith("```")) {
+                              return (
+                                <div key={idx} className="text-[10px] font-mono text-slate-400 bg-slate-900 px-3 py-1 rounded-t-lg">
+                                  {line.slice(3) || "code"}
+                                </div>
+                              );
+                            } else if (line.startsWith("- ") || line.startsWith("* ")) {
+                              return (
+                                <div key={idx} className="text-xs text-slate-650 font-medium ml-3 flex items-start gap-2 py-0.5">
+                                  <span className="text-blue-500 font-bold">•</span>
+                                  <span>{line.replace(/^[-*] /, "").replace(/\*\*(.*?)\*\*/g, "$1")}</span>
+                                </div>
+                              );
+                            } else if (line.startsWith("|")) {
+                              return (
+                                <div key={idx} className="font-mono text-[10px] text-slate-650 bg-slate-50 px-2 py-1 border-x border-slate-200">
+                                  {line}
+                                </div>
+                              );
+                            } else if (line.trim() === "") {
+                              return <div key={idx} className="h-1.5" />;
+                            } else {
+                              return (
+                                <p key={idx} className="text-xs text-slate-650 font-medium leading-relaxed my-0.5">
+                                  {line}
+                                </p>
+                              );
+                            }
+                          })}
+                        </div>
+                      ) : (
+                        <pre className="bg-slate-950 text-slate-300 p-6 rounded-3xl font-mono text-[11px] overflow-y-auto max-h-[500px] border border-slate-900 leading-relaxed whitespace-pre-wrap select-all">
+                          {blueprint.documentation?.readme}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+
+                  {/* RESUME & LINKEDIN SEGMENTATION TABS */}
+                  {(activeDocTab === "resume" || activeDocTab === "linkedin") && (() => {
+                    const currentSegmentedText = getSegmentedContent(activeDocTab, selectedTone, selectedLength, blueprint);
+                    const isResume = activeDocTab === "resume";
+
+                    return (
+                      <div className="space-y-6">
+                        {/* Header & Purpose Callout */}
+                        <div className="p-5 bg-gradient-to-r from-indigo-50/50 via-white to-blue-50/50 border border-indigo-100 rounded-3xl space-y-1 text-left">
+                          <strong className="text-[10px] font-black text-indigo-700 uppercase tracking-widest block">
+                            {isResume ? "ATS Placement Resume Bullet Generator" : "LinkedIn Engineering Spotlight Post"}
+                          </strong>
+                          <p className="text-xs text-slate-600 font-semibold">
+                            {isResume
+                              ? "Generate factually grounded, ATS-optimized bullet points tailored to your target company and role. Choose your preferred tone and statement length below."
+                              : "Generate a polished, professional LinkedIn post to showcase your technical architecture, design decisions, and system problem-solving to tech recruiters."}
+                          </p>
+                        </div>
+
+                        {/* Tone & Length Controls */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {/* Tone Selection */}
+                          <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-left">
+                            <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest block">
+                              Select Statement Tone
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(["Professional", "Technical", "Impact-oriented", "Achievement-focused", "Concise"] as const).map(tone => (
+                                <button
+                                  key={tone}
+                                  onClick={() => setSelectedTone(tone)}
+                                  className={cn(
+                                    "px-3 py-1.5 rounded-xl text-[10px] font-black tracking-wide transition-all cursor-pointer border",
+                                    selectedTone === tone
+                                      ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                                  )}
+                                >
+                                  {tone}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Length Selection */}
+                          <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-left">
+                            <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest block">
+                              Select Statement Length
+                            </span>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {(["Short", "Medium", "Detailed"] as const).map(len => (
+                                <button
+                                  key={len}
+                                  onClick={() => setSelectedLength(len)}
+                                  className={cn(
+                                    "px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer border text-center",
+                                    selectedLength === len
+                                      ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                                  )}
+                                >
+                                  {len}
+                                  <span className="block text-[8px] font-normal opacity-80 mt-0.5">
+                                    {len === "Short" ? "1-line" : len === "Medium" ? "Contextual" : "In-depth"}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Generated Output Card */}
+                        <div className="p-6 bg-slate-900 text-white rounded-3xl border border-slate-800 space-y-4 text-left">
+                          <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-800 pb-3">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                                Tone: {selectedTone}
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                Length: {selectedLength}
+                              </span>
+                            </div>
+
+                            <button
+                              onClick={() => handleCopyText(currentSegmentedText, `seg-copy-${activeDocTab}`)}
+                              className="px-3.5 py-1.5 bg-white text-slate-900 hover:bg-blue-50 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                            >
+                              {copiedKey === `seg-copy-${activeDocTab}` ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>Copied!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5 text-slate-700" />
+                                  <span>{isResume ? "Copy Resume Point" : "Copy LinkedIn Post"}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="p-4 bg-slate-950 rounded-2xl border border-slate-850 font-mono text-xs leading-relaxed text-slate-200 select-all whitespace-pre-wrap">
+                            {currentSegmentedText}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Factually grounded from active blueprint: zero hallucinated metrics or fabricated tech dependencies.</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>

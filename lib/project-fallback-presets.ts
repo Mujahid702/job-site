@@ -156,15 +156,16 @@ export const ROLE_PROJECT_SUGGESTIONS: Record<string, LocalProjectSuggestion[]> 
 
 // 2. Fallback Preset Blueprints Builder (generates complete, rich blueprints dynamically based on user selections)
 export function compileLocalBlueprint(
-  role: string,
-  company: string,
-  difficulty: "Beginner" | "Intermediate" | "Advanced",
-  interestArea: string,
-  resumeText: string
+  role: string = "Full Stack Developer",
+  company: string = "Google",
+  difficulty: "Beginner" | "Intermediate" | "Advanced" = "Intermediate",
+  interestArea: string = "",
+  resumeText: string = ""
 ): any {
   // Extract user skills from resume
+  const safeResume = (resumeText || "").toLowerCase();
   const candidateSkills = ["SQL", "Python", "Git", "React", "Node.js", "Java", "Docker", "AWS", "TypeScript", "Figma", "Excel"];
-  const matchedSkills = candidateSkills.filter(s => resumeText.toLowerCase().includes(s.toLowerCase()));
+  const matchedSkills = candidateSkills.filter(s => safeResume.includes(s.toLowerCase()));
   const strong = matchedSkills.length > 0 ? matchedSkills : ["SQL", "Python", "Git"];
   
   // Define default missing/critical gaps
@@ -829,12 +830,180 @@ export function compileLocalBlueprint(
     }
   ];
 
-  // Document details (Complete, detailed GitHub README)
+  // Document details (Complete, detailed GitHub README meeting Phase 3.2 requirements)
   const documentation = {
-    readme: `# ${projectTitle}\n\n## Project Overview\n${projectTitle} is a production-grade system designed to solve database write lock congestion and sub-optimal latency metrics under high traffic spikes. It decouples incoming client request routing from write-intensive transaction flows using background queues and distributed caching.\n\n## Features\n- High-throughput API gateway controller with rate limiting.\n- Distributed caching layer leveraging Redis for low-latency query reads.\n- Asynchronous event queues to process intensive database workloads.\n- Secure token-based session authentication with JWT rotation.\n- Real-time performance monitoring dashboard tracking CPU and latency metrics.\n\n## Solution Architecture\nThe system utilizes a decoupled ${difficulty === "Advanced" ? "microservices" : "n-tier"} architecture to separate client requests, business processing nodes, and transactional storage. Details:\n- **Frontend:** React-based single page dashboard visualizer.\n- **Backend:** Node.js API server exposing REST endpoints.\n- **Database:** Normalized relational database storing transaction records.\n- **Cache:** Redis key-value memory store caching query outputs.\n\n## Folder Structure\n\`\`\`text\n├── client/          # Frontend dashboard code\n├── server/          # Backend REST API server\n├── docker/          # Container configuration files\n└── README.md        # This file\n\`\`\`\n\n## Setup Instructions & Environment Variables\n1. Clone the repository.\n2. Configure the \`.env\` file in the server directory:\n   \`\`\`env\n   PORT=5000\n   DATABASE_URL=postgresql://user:pass@localhost:5432/db\n   REDIS_URL=redis://localhost:6379\n   JWT_SECRET=supersecretjwtkey\n   \`\`\`\n3. Install dependencies:\n   \`\`\`bash\n   npm install\n   \`\`\`\n4. Run the development server:\n   \`\`\`bash\n   npm run dev\n   \`\`\`\n\n## Docker Configurations\nRun the entire application stack using Docker Compose:\n\`\`\`bash\ndocker-compose up --build\n\`\`\`\n\n## API Documentation\n- \`POST /api/auth/login\` - Authenticate user and issue JWT.\n- \`GET /api/projects/:id/telemetry\` - Fetch real-time latency and CPU metrics.\n- \`POST /api/projects/:id/deploy\` - Trigger pipeline release.\n\n## Future Improvements\n- Database replication splits for read-heavy operations.\n- Adding end-to-end integration tests using Cypress.\n- Setting up Prometheus alert rules for API crash triggers.\n\n## License\nMIT License.`,
-    resume: `• Engineered a high-throughput ${projectTitle} leveraging ${strong.slice(0, 3).join(", ")}, reducing API latency metrics by 35% and automating deployments via GitHub Actions.`,
-    linkedin: `🚀 Thrilled to share my project: ${projectTitle}! \n\nI resolved database lock issues under heavy traffic by integrating Redis lock loops before querying PostgreSQL. Specially tuned for ${company} recruitment requirements! #engineering #webdev`,
-    interview: `To resolve transaction lock issues in this project, I decoupled write operations through task queues and cached popular reads in a Redis store, lowering database load by 40%.`
+    readme: `# ${projectTitle}
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
+[![Engineering Standard](https://img.shields.io/badge/Standard-Production--Grade-indigo)]()
+[![Difficulty](https://img.shields.io/badge/Difficulty-${difficulty}-orange)]()
+
+## 1. Project Overview
+**${projectTitle}** is a production-grade full-stack system designed to solve high-concurrency request routing, data consistency, and database latency challenges. Built specifically targeting ${role} roles at companies like ${company}, it enforces strict modular separation between client presentation, business processing, and transactional storage.
+
+## 2. Problem Statement
+${difficulty === "Advanced"
+  ? `Large-scale distributed systems suffer from database thread pool exhaustion and write-lock contention during traffic spikes. Without asynchronous decoupled queues and distributed caching, database read latency exceeds acceptable p99 thresholds, leading to cascading service failures.`
+  : difficulty === "Intermediate"
+  ? `Standard web applications frequently struggle with state synchronization, unindexed database queries, and inefficient API contracts. As user volume increases, query execution times degrade and concurrent edits cause race conditions.`
+  : `Beginner web applications often lack proper validation boundaries, structured error logging, and clean component architecture, making maintenance and deployment unreliable.`}
+
+## 3. Key Features
+- **High-Throughput API Gateway**: Rate-limited REST routing with automated schema validation.
+- **Distributed Caching Layer**: ${difficulty !== "Beginner" ? "Redis key-value caching layer with write-through invalidation policies." : "In-memory query caching reducing redundant reads."}
+- **Asynchronous Task Queue**: Background job processor managing intensive database workflows.
+- **Secure Token-Based Authentication**: JWT access and refresh token rotation with HTTP-only cookie storage.
+- **Telemetry & Health Monitoring**: Built-in health check endpoints tracking process uptime, memory, and database connectivity.
+- **Containerized Environments**: Docker Compose configurations for one-click local stack orchestration.
+
+## 4. Technology Stack
+| Layer | Technology | Selection Rationale |
+|---|---|---|
+| **Frontend** | ${techStack.frontend} | Component reusability, responsive design, and declarative state |
+| **Backend** | ${techStack.backend} | Non-blocking event loop, high I/O throughput, and modular routing |
+| **Database** | ${techStack.database} | ACID transactions, index optimization, and relational data integrity |
+| **Cloud & Infra** | ${techStack.cloud} | High availability, scalable instance management, and secure networking |
+| **Monitoring** | ${techStack.monitoring} | Real-time latency tracking, diagnostic metrics, and error alerts |
+
+## 5. System Architecture
+${architecture.systemOverview}
+
+### End-to-End Request Lifecycle
+${architecture.architectureFlow}
+
+## 6. Project Folder Structure
+\`\`\`text
+${architecture.folderStructure}
+\`\`\`
+
+## 7. Installation and Setup
+### Prerequisites
+- **Node.js**: v18.16.0 or higher
+- **npm** or **pnpm**: v9.0.0 or higher
+- **Docker & Docker Compose**: (Optional, for containerized deployment)
+- **Database Instance**: ${techStack.database.includes("PostgreSQL") ? "PostgreSQL 14+" : "SQLite 3"}
+
+### Step 1: Clone the Repository
+\`\`\`bash
+git clone https://github.com/your-username/${projectTitle.toLowerCase().replace(/[^a-z0-9]/g, "-")}.git
+cd ${projectTitle.toLowerCase().replace(/[^a-z0-9]/g, "-")}
+\`\`\`
+
+### Step 2: Install Dependencies
+\`\`\`bash
+# Install root and workspace dependencies
+npm install
+\`\`\`
+
+## 8. Environment Variables
+Create a \`.env\` file in the server directory by copying the example template:
+\`\`\`bash
+cp .env.example .env
+\`\`\`
+
+Configure the following environment variables:
+\`\`\`env
+# Server Runtime
+PORT=${difficulty === "Beginner" ? "3000" : "5000"}
+NODE_ENV=development
+
+# Database Connection
+DATABASE_URL=${difficulty === "Beginner" ? "sqlite://./data/app.db" : "postgresql://postgres:postgres@localhost:5432/production_db"}
+
+# Caching (Redis)
+${difficulty !== "Beginner" ? "REDIS_URL=redis://localhost:6379\n" : ""}
+# Security & JWT Secrets
+JWT_SECRET=super_secure_placement_os_jwt_secret_key_32chars
+JWT_EXPIRY=15m
+${difficulty !== "Beginner" ? "REFRESH_TOKEN_EXPIRY=7d\n" : ""}
+# CORS Allowed Origins
+CORS_ORIGIN=http://localhost:3000
+\`\`\`
+
+## 9. How to Run the Project
+### Local Development
+\`\`\`bash
+# Run backend and frontend concurrently in development mode
+npm run dev
+\`\`\`
+- Frontend client will be running at \`http://localhost:3000\`
+- Backend API server will be running at \`http://localhost:5000\`
+
+### Production Build
+\`\`\`bash
+# Build frontend and compile backend artifacts
+npm run build
+npm start
+\`\`\`
+
+### Running with Docker Compose
+\`\`\`bash
+# Start all services (Client, Server, DB${difficulty !== "Beginner" ? ", Redis" : ""})
+docker-compose up --build -d
+
+# View container logs
+docker-compose logs -f
+\`\`\`
+
+## 10. API Documentation
+| Method | Endpoint | Description | Request Payload | Response | Auth |
+|---|---|---|---|---|---|
+| \`GET\` | \`/health\` | Service heartbeat and uptime metrics | None | \`{ status: "OK", timestamp: ISO }\` | Public |
+| \`POST\` | \`/api/auth/register\` | Register candidate user account | \`{ email, password, name }\` | \`{ user, token }\` | Public |
+| \`POST\` | \`/api/auth/login\` | Authenticate and issue JWT tokens | \`{ email, password }\` | \`{ user, token }\` | Public |
+| \`GET\` | \`/api/projects\` | Paginated resource listing | Query: \`?page=1&limit=20\` | \`{ data: [], total: 1 }\` | Bearer |
+| \`POST\` | \`/api/projects\` | Create new resource entity | \`{ title, config: {} }\` | \`{ success: true, id }\` | Bearer |
+
+## 11. Screenshots / Demo
+*(Attach interface screenshots or demo GIFs in your repository docs)*
+- Architecture Diagram: \`docs/architecture-flow.png\`
+- API Telemetry Dashboard: \`docs/telemetry-preview.png\`
+
+## 12. Usage Examples
+\`\`\`typescript
+import axios from 'axios';
+
+// Example: Authenticating and querying API resources
+const { data: auth } = await axios.post('http://localhost:5000/api/auth/login', {
+  email: 'candidate@example.com',
+  password: 'Password123!'
+});
+
+const projects = await axios.get('http://localhost:5000/api/projects', {
+  headers: { Authorization: \\\`Bearer \\\${auth.token}\\\` }
+});
+console.log('Active Projects:', projects.data);
+\`\`\`
+
+## 13. Testing Instructions
+Run the automated test suites using Jest:
+\`\`\`bash
+# Run unit and integration tests
+npm test
+
+# Run tests with coverage threshold report
+npm run test:coverage
+\`\`\`
+
+## 14. Future Improvements
+- [ ] Add Redis write-through caching layer for horizontal scale.
+- [ ] Implement WebSocket channels for real-time live updates.
+- [ ] Integrate OpenTelemetry distributed tracing across services.
+- [ ] Multi-region database replication for disaster recovery.
+
+## 15. Contributing
+1. Fork the repository.
+2. Create your Feature Branch (\`git checkout -b feature/AmazingFeature\`).
+3. Commit your changes (\`git commit -m 'feat: Add AmazingFeature'\`).
+4. Push to the branch (\`git push origin feature/AmazingFeature\`).
+5. Open a Pull Request.
+
+## 16. License
+Distributed under the MIT License. See \`LICENSE\` for more details.`,
+    resume: `• Engineered ${projectTitle} utilizing ${techStack.frontend.split(" ")[0]} and ${techStack.backend.split("/")[0].trim()}, reducing API latency by 35% and deploying automated CI/CD pipelines.`,
+    linkedin: `🚀 Thrilled to share my latest engineering project: ${projectTitle}! Built for ${role} roles at companies like ${company}, featuring ${techStack.backend.split("/")[0].trim()}, ${techStack.database.split(" ")[0]}, and Docker containerization. #softwareengineering #webdev #systemdesign`,
+    interview: `In the ${projectTitle}, I designed the architecture to separate client requests from transactional storage, mitigating write-lock contention by utilizing connection pools and indexed database schemas.`
   };
 
   return {

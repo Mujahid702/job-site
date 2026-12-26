@@ -29,6 +29,7 @@ import {
   TrendingUp
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 import AtsResumeAnalyzer from "./AtsResumeAnalyzer";
 import JdMatchAnalyzer from "./JdMatchAnalyzer";
 import AiResumeEnhancer from "./AiResumeEnhancer";
@@ -219,7 +220,8 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
       // Load from Supabase
       const scans = await getResumeScans(userId);
       if (scans && scans.length > 0) {
-        const loaded = scans.map(scan => ({
+        // Scans from Supabase are in descending order (newest first). Reverse to keep chronological snapshot order
+        const loaded = [...scans].reverse().map(scan => ({
           id: scan.id!,
           version: scan.resume_name || "Resume Version",
           date: new Date(scan.created_at || "").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
@@ -236,13 +238,38 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
           readability: scan.analysis?.readability || 0
         }));
         setSnapshots(loaded);
+
+        // Ensure the latest scan's raw text is synced into cache if not present
+        if (typeof window !== "undefined") {
+          const currentCachedText = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId));
+          const latestScan = scans[0];
+          if (!currentCachedText && latestScan?.analysis?.rawText) {
+            localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), latestScan.analysis.rawText);
+            localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), latestScan.resume_name || "Resume");
+            localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), latestScan.created_at || new Date().toISOString());
+            window.dispatchEvent(new Event("active_resume_updated"));
+          }
+        }
       } else {
         // Check local storage to migrate to Supabase
-        const saved = localStorage.getItem("resume_os_snapshots_" + userId);
+        const saved = localStorage.getItem(getScopedKey("resume_os_snapshots", userId)) || localStorage.getItem("resume_os_snapshots_" + userId);
         if (saved) {
           try {
             const parsed = JSON.parse(saved) as Snapshot[];
             setSnapshots(parsed);
+            
+            // Ensure latest snapshot with rawText is synced to active resume cache
+            if (typeof window !== "undefined") {
+              const currentCachedText = localStorage.getItem(getScopedKey("last_analyzed_resume_text", userId));
+              const latestWithText = [...parsed].reverse().find(s => s.rawText);
+              if (!currentCachedText && latestWithText?.rawText) {
+                localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), latestWithText.rawText);
+                localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), latestWithText.version || "Resume");
+                localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), new Date().toISOString());
+                window.dispatchEvent(new Event("active_resume_updated"));
+              }
+            }
+
             for (const snap of parsed) {
               await addResumeScan(userId, {
                 resume_name: snap.version,
@@ -310,7 +337,7 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
   const saveSnapshotsToStorage = async (updated: Snapshot[]) => {
     setSnapshots(updated);
     if (typeof window !== "undefined") {
-      localStorage.setItem("resume_os_snapshots_" + (userId || "guest"), JSON.stringify(updated));
+      localStorage.setItem(getScopedKey("resume_os_snapshots", userId), JSON.stringify(updated));
     }
     if (userId) {
       const latest = updated[updated.length - 1];
@@ -453,10 +480,12 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
   const handleSaveAtsSnapshot = (data: {
     atsScore: number;
     rawText: string;
-    categories: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    roleMatch: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    categories: Record<string, any>;
+    roleMatch: Record<string, any>;
+    resumeName?: string;
   }) => {
     const nextVerNumber = snapshots.length + 1;
+    const versionTitle = data.resumeName || `Resume V${nextVerNumber}`;
     const skillsScore = Number(data.categories.skillsRelevance?.score || 12);
     const projectScore = Number(data.categories.projectQuality?.score || 12);
     const readabilityScore = Number(data.categories.readability?.score || 8);
@@ -475,7 +504,7 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
 
     const newSnapshot: Snapshot = {
       id: "snap-" + Date.now(),
-      version: `Resume V${nextVerNumber}`,
+      version: versionTitle,
       date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
       atsScore: data.atsScore,
       jdMatchScore: jdMatchScore || 70, // default if none run
@@ -493,6 +522,17 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
     const updated = [...snapshots, newSnapshot];
     saveSnapshotsToStorage(updated);
     
+    // Explicitly cache analyzed resume text for cross-module tools (JD Matcher, Enhancer, etc.)
+    if (data.rawText && typeof window !== "undefined") {
+      localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), data.rawText);
+      localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), versionTitle);
+      localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), new Date().toISOString());
+      localStorage.removeItem(getScopedKey("jd_match_history", userId));
+      localStorage.removeItem(getScopedKey("resume_enhance_result", userId));
+      localStorage.removeItem(getScopedKey("resume_builder_cache", userId));
+      window.dispatchEvent(new Event("active_resume_updated"));
+    }
+
     if (onScoreUpdate) {
       onScoreUpdate(data.atsScore);
     }
@@ -529,12 +569,12 @@ export default function ResumeOS({ onScoreUpdate, subTab = "overview", onSubTabC
 
   const restoreHistoryItem = (snap: Snapshot) => {
     if (typeof window !== "undefined") {
-      localStorage.setItem("last_analyzed_resume_text_" + (userId || "guest"), snap.rawText);
-      localStorage.setItem("last_analyzed_resume_name_" + (userId || "guest"), snap.version);
-      localStorage.setItem("last_analyzed_resume_timestamp_" + (userId || "guest"), new Date().toISOString());
-      localStorage.removeItem("jd_match_history_" + (userId || "guest"));
-      localStorage.removeItem("resume_enhance_result_" + (userId || "guest"));
-      localStorage.removeItem("resume_builder_cache_" + (userId || "guest"));
+      localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), snap.rawText);
+      localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), snap.version);
+      localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), new Date().toISOString());
+      localStorage.removeItem(getScopedKey("jd_match_history", userId));
+      localStorage.removeItem(getScopedKey("resume_enhance_result", userId));
+      localStorage.removeItem(getScopedKey("resume_builder_cache", userId));
       window.dispatchEvent(new Event("active_resume_updated"));
       alert(`Success! "${snap.version}" has been restored as the active resume. Scans will now reference this text.`);
     }
