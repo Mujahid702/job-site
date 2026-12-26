@@ -460,6 +460,7 @@ TARGET ROLE:
       responseSchema: schema,
       temperature: 0.1,
       taskType: 'ats_analyzer',
+      userId,
     })
 
     if (!gatewayResponse.success) {
@@ -490,7 +491,14 @@ TARGET ROLE:
     })
 
     return NextResponse.json(
-      { success: true, data: result, rawText: resumeText },
+      {
+        success: true,
+        data: {
+          ...result,
+          rawText: resumeText,
+        },
+        rawText: resumeText,
+      },
       { status: 200, headers: limitResult.headers }
     )
   } catch (err: any) {

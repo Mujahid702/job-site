@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { isAdmin } from "@/lib/auth";
+import { verifyAdmin } from "@/lib/auth";
 import { getMentorById, updateMentor, deleteMentor } from "@/lib/db/mentor";
 
 export const dynamic = 'force-dynamic';
@@ -10,11 +9,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user || !(await isAdmin(user))) {
-      return NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
     }
 
     const { id } = await params;
@@ -36,11 +33,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user || !(await isAdmin(user))) {
-      return NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
     }
 
     const { id } = await params;
@@ -64,11 +59,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user || !(await isAdmin(user))) {
-      return NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
     }
 
     const { id } = await params;

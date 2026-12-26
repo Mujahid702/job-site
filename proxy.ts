@@ -1,6 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+function applySecurityHeaders(response: NextResponse): NextResponse {
+  response.headers.set('X-Frame-Options', 'DENY')
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  return response
+}
+
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
@@ -80,14 +88,26 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(url)
     }
 
-    const email = user.email || ''
-    const role = user.user_metadata?.role
-    const isAdmin =
-      email === 'admin@example.com' ||
-      email === 'buggedbrain2026@gmail.com' ||
-      email === 'mujjumujahid1992@gmail.com' ||
-      role === 'admin' ||
-      role === 'super_admin'
+    let isAdmin = false
+
+    // 1. Check server-authoritative app_metadata (set only by Supabase admin/service role)
+    const appRole = (user.app_metadata as Record<string, any> | undefined)?.role
+    if (appRole === 'admin' || appRole === 'super_admin') {
+      isAdmin = true
+    } else {
+      // 2. Authoritative lookup in public.user_roles database table
+      try {
+        const { data: roleRecord } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', user.id)
+          .maybeSingle()
+        const dbRole = roleRecord?.role
+        isAdmin = dbRole === 'admin' || dbRole === 'super_admin'
+      } catch (err) {
+        console.warn('Proxy middleware user_roles lookup error:', err)
+      }
+    }
 
     if (!isAdmin) {
       if (pathname.startsWith('/api/')) {
@@ -101,7 +121,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return supabaseResponse
+  return applySecurityHeaders(supabaseResponse)
 }
 
 export const config = {

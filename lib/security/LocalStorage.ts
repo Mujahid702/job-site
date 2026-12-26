@@ -31,6 +31,10 @@ export function clearUserSessionCache(userId: string | null): void {
     }
   }
   keysToRemove.forEach(k => localStorage.removeItem(k));
+  // Clean up legacy unscoped keys on logout to prevent shared-device leaks
+  localStorage.removeItem("gemini_api_key");
+  localStorage.removeItem("placement_crm_applications");
+  localStorage.removeItem("placement_crm_documents");
 }
 
 export function purgeAllScopedData(): void {
@@ -43,6 +47,8 @@ export function purgeAllScopedData(): void {
     if (key && (
       UUID_REGEX.test(key) || 
       key.endsWith("_guest") || 
+      key.startsWith("gemini_api_key") ||
+      key.startsWith("placement_crm") ||
       key.startsWith("resume_os_snapshots") ||
       key.startsWith("completed_daily_goals") ||
       key.startsWith("completed_roadmap_steps") ||
@@ -54,6 +60,10 @@ export function purgeAllScopedData(): void {
     }
   }
   keysToRemove.forEach(k => localStorage.removeItem(k));
+  // Clean up legacy unscoped keys
+  localStorage.removeItem("gemini_api_key");
+  localStorage.removeItem("placement_crm_applications");
+  localStorage.removeItem("placement_crm_documents");
 }
 
 export function migrateOrCleanupLegacyKeys(userId: string | null): void {

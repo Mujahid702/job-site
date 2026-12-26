@@ -5,7 +5,25 @@ export class StripeAdapter implements PaymentProvider {
     return process.env.STRIPE_SECRET_KEY || null;
   }
 
+  /**
+   * Determine if the application is running in an active production environment.
+   */
+  private isProduction(): boolean {
+    return (
+      process.env.NODE_ENV === "production" ||
+      process.env.NEXT_PUBLIC_APP_ENV === "prod" ||
+      process.env.VERCEL_ENV === "production"
+    );
+  }
+
+  /**
+   * Sandbox mode is allowed ONLY in local development or staging where STRIPE_SECRET_KEY is absent.
+   * In production, sandbox fallback is strictly disabled to prevent payment bypass.
+   */
   private isSandbox(): boolean {
+    if (this.isProduction()) {
+      return false;
+    }
     return !this.getSecretKey();
   }
 
@@ -39,6 +57,10 @@ export class StripeAdapter implements PaymentProvider {
         currency,
         isSandbox: true
       };
+    }
+
+    if (!secretKey) {
+      throw new Error("Stripe secret key is not configured. Payments cannot be processed.");
     }
 
     try {
@@ -86,7 +108,7 @@ export class StripeAdapter implements PaymentProvider {
     }
   }
 
-  async verifyPayment(payload: { sessionId: string }): Promise<{
+  async verifyPayment(payload: { sessionId: string; userId?: string }): Promise<{
     success: boolean;
     transactionId: string;
     reference: string;
@@ -98,7 +120,7 @@ export class StripeAdapter implements PaymentProvider {
 
     if (isSandbox) {
       console.log(`[Stripe Sandbox] Verifying simulated checkout session ${payload.sessionId}`);
-      // Simulate success
+      // Simulate success only in non-production sandbox
       return {
         success: true,
         transactionId: `txn_stripe_${Math.random().toString(36).substring(2, 10)}`,
@@ -108,8 +130,19 @@ export class StripeAdapter implements PaymentProvider {
       };
     }
 
+    if (!secretKey) {
+      console.error('[Stripe Adapter] STRIPE_SECRET_KEY missing. Cannot verify payment.');
+      return {
+        success: false,
+        transactionId: '',
+        reference: '',
+        amount: 0,
+        currency: 'USD'
+      };
+    }
+
     try {
-      const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${payload.sessionId}`, {
+      const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(payload.sessionId)}`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${secretKey}`
@@ -121,8 +154,15 @@ export class StripeAdapter implements PaymentProvider {
       }
 
       const session = await response.json();
-      const success = session.payment_status === 'paid' || session.status === 'complete';
-      const reference = session.subscription || `sub_fallback_${Date.now()}`;
+      const isPaid = session.payment_status === 'paid' || session.status === 'complete';
+
+      // Ensure that the session was created for the requesting user
+      const matchesUser = !payload.userId ||
+        session.client_reference_id === payload.userId ||
+        session.metadata?.userId === payload.userId;
+
+      const success = isPaid && matchesUser;
+      const reference = session.subscription || session.id || `sub_fallback_${Date.now()}`;
       
       return {
         success,

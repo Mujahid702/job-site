@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 
 interface CompanyPrepDashboardProps {
   slug: string;
@@ -46,6 +47,7 @@ const generateExpId = (): string => {
 export default function CompanyPrepDashboard({ slug, companyData }: CompanyPrepDashboardProps) {
   const supabase = createClient();
   const [activeSubTab, setActiveSubTab] = useState<string>("overview");
+  const [userId, setUserId] = useState<string | null>(null);
   
   const rolesHired = companyData.rolesHired || companyData.roles_hired || ["Software Engineer"];
   const [selectedRole, setSelectedRole] = useState<string>(() => rolesHired[0] || "");
@@ -133,12 +135,16 @@ export default function CompanyPrepDashboard({ slug, companyData }: CompanyPrepD
       } else {
         setExperiences(companyData.experiences || []);
       }
-      setApiKey(localStorage.getItem("gemini_api_key") || "");
+      const savedKey = localStorage.getItem(getScopedKey("gemini_api_key", userId)) || localStorage.getItem("gemini_api_key") || "";
+      setApiKey(savedKey);
     }
 
     async function loadProfile() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
+        setUserId(user.id);
+        const scopedKey = localStorage.getItem(getScopedKey("gemini_api_key", user.id)) || localStorage.getItem("gemini_api_key") || "";
+        setApiKey(scopedKey);
         const { data: profile } = await supabase
           .from("profiles")
           .select("*")
@@ -242,7 +248,7 @@ export default function CompanyPrepDashboard({ slug, companyData }: CompanyPrepD
         score += 18;
       }
 
-      const crm = localStorage.getItem("placement_crm_applications");
+      const crm = localStorage.getItem(getScopedKey("placement_crm_applications", userId)) || localStorage.getItem("placement_crm_applications");
       if (crm) {
         try {
           const list = JSON.parse(crm);

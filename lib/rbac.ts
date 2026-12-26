@@ -67,7 +67,7 @@ const ROLE_PERMISSIONS: Record<AppRole, Permission[]> = {
 export function hasPermission(user: User | null, requiredPermission: Permission): boolean {
   if (!user) return false;
 
-  // Resolve user role mapping using basic auth definitions
+  // Resolve user role mapping using basic auth definitions (checks server app_metadata)
   const authRole = getUserRole(user);
   let resolvedRole: AppRole = "student";
 
@@ -76,10 +76,10 @@ export function hasPermission(user: User | null, requiredPermission: Permission)
   } else if (authRole === "admin") {
     resolvedRole = "admin";
   } else {
-    // Check specific user metadata roles overrides
-    const metaRole = user.user_metadata?.role as AppRole;
-    if (metaRole && Object.keys(ROLE_PERMISSIONS).includes(metaRole)) {
-      resolvedRole = metaRole;
+    // Check server-authoritative app_metadata roles overrides (never client user_metadata)
+    const appRole = (user.app_metadata as Record<string, any> | undefined)?.role as AppRole;
+    if (appRole && Object.keys(ROLE_PERMISSIONS).includes(appRole)) {
+      resolvedRole = appRole;
     }
   }
 

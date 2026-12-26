@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { User } from "@supabase/supabase-js";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 import {
   ChevronLeft,
   Users,
@@ -981,7 +982,7 @@ export default function RecruitersCRMPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-gemini-api-key": localStorage.getItem("gemini_api_key") || ""
+          "x-gemini-api-key": (typeof window !== "undefined" ? (localStorage.getItem(getScopedKey("gemini_api_key", user?.id || null)) || localStorage.getItem("gemini_api_key") || "") : "")
         },
         body: JSON.stringify({
           recruiterName: aiRecruiter.name,
@@ -1079,7 +1080,7 @@ export default function RecruitersCRMPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-gemini-api-key": localStorage.getItem("gemini_api_key") || ""
+          "x-gemini-api-key": (typeof window !== "undefined" ? (localStorage.getItem(getScopedKey("gemini_api_key", user?.id || null)) || localStorage.getItem("gemini_api_key") || "") : "")
         },
         body: JSON.stringify({
           recruiterName: "Coach",

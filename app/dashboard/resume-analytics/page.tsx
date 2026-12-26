@@ -34,6 +34,7 @@ import { getUserAnalytics, getAdminResumeAnalyticsStats, ResumeAnalytics } from 
 import { getResumeScans } from "@/lib/db/resume";
 import { getApplications } from "@/lib/db/applications";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 
 export default function ResumeAnalyticsDashboard() {
   const router = useRouter();
@@ -68,15 +69,29 @@ export default function ResumeAnalyticsDashboard() {
         setUser(user);
 
         if (user) {
-          // Check if user is admin
-          const role = user.user_metadata?.role || "";
-          setIsAdmin(role === "admin" || role === "super_admin");
+          // Check if user is admin via authoritative sources
+          const appRole = (user.app_metadata as Record<string, any> | undefined)?.role || "";
+          let userRole = appRole;
+          if (userRole !== "admin" && userRole !== "super_admin") {
+            try {
+              const { data: roleRecord } = await supabase
+                .from("user_roles")
+                .select("role")
+                .eq("user_id", user.id)
+                .maybeSingle();
+              userRole = roleRecord?.role || "";
+            } catch {
+              userRole = "";
+            }
+          }
+          const userIsAdmin = userRole === "admin" || userRole === "super_admin";
+          setIsAdmin(userIsAdmin);
 
           // Load records
           const [history, apps, adminData] = await Promise.all([
             getUserAnalytics(user.id),
             getApplications(user.id),
-            role === "admin" || role === "super_admin" ? getAdminResumeAnalyticsStats() : Promise.resolve(null)
+            userIsAdmin ? getAdminResumeAnalyticsStats() : Promise.resolve(null)
           ]);
           
           setAnalyticsHistory(history || []);
@@ -326,7 +341,9 @@ export default function ResumeAnalyticsDashboard() {
     
     setIsComparing(true);
     setCompareResultText(null);
-    const key = typeof window !== "undefined" ? localStorage.getItem("gemini_api_key") || "" : "";
+    const key = typeof window !== "undefined"
+      ? localStorage.getItem(getScopedKey("gemini_api_key", user?.id || null)) || localStorage.getItem("gemini_api_key") || ""
+      : "";
 
     try {
       const res = await fetch("/api/resume/compare", {
@@ -364,7 +381,9 @@ export default function ResumeAnalyticsDashboard() {
     setIsGeneratingCoach(true);
     setAiCoachInsights(null);
 
-    const apiKey = typeof window !== "undefined" ? localStorage.getItem("gemini_api_key") || "" : "";
+    const apiKey = typeof window !== "undefined"
+      ? localStorage.getItem(getScopedKey("gemini_api_key", user?.id || null)) || localStorage.getItem("gemini_api_key") || ""
+      : "";
 
     try {
       const res = await fetch("/api/placement/insights", {
@@ -909,8 +928,8 @@ export default function ResumeAnalyticsDashboard() {
               </button>
 
               {compareResultText && (
-                <div className="p-6 bg-slate-50 border border-slate-100 rounded-3xl text-xs font-semibold text-slate-650 leading-relaxed space-y-3 prose max-w-none">
-                  <div dangerouslySetInnerHTML={{ __html: compareResultText.replace(/\n/g, "<br />") }} />
+                <div className="p-6 bg-slate-50 border border-slate-100 rounded-3xl text-xs font-semibold text-slate-650 leading-relaxed space-y-3 whitespace-pre-line max-w-none">
+                  {compareResultText}
                 </div>
               )}
 

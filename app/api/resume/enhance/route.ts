@@ -214,6 +214,7 @@ TARGET ROLE:
       responseSchema: schema,
       temperature: 0.2,
       taskType: 'resume_enhancer',
+      userId,
     })
 
     if (!gatewayResponse.success) {

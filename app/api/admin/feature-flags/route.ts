@@ -1,15 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { isAdmin } from "@/lib/auth";
+import { verifyAdmin } from "@/lib/auth";
 
 /**
  * app/api/admin/feature-flags/route.ts
- * GET: Retrieves all platform feature flags.
+ * GET: Retrieves all platform feature flags (Admin restricted).
  * POST: Updates or toggles a feature flag (Admin restricted).
  */
 
 export async function GET() {
   try {
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, error: "Unauthorized access: admin privileges required." }, { status: 403 });
+    }
+
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("feature_flags")
@@ -25,12 +30,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user || !(await isAdmin(user))) {
-      return NextResponse.json({ success: false, error: "Unauthorized access: admin privileges required." }, { status: 403 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, error: "Unauthorized access: admin privileges required." }, { status: 403 });
     }
+    const user = authResult.user!;
+    const supabase = await createClient();
 
     const body = await req.json();
     if (!body.key || typeof body.enabled !== "boolean") {

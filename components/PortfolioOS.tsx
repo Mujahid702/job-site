@@ -23,6 +23,7 @@ import {
   ChevronRight,
   ExternalLink
 } from "lucide-react";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { getPortfolioGeneration, savePortfolioGeneration } from "@/lib/db/portfolio";
@@ -195,7 +196,8 @@ export default function PortfolioOS() {
       }
 
       if (typeof window !== "undefined") {
-        setApiKey(localStorage.getItem("gemini_api_key") || "");
+        const key = localStorage.getItem(getScopedKey("gemini_api_key", user?.id || null)) || localStorage.getItem("gemini_api_key") || "";
+        setApiKey(key);
       }
     }
     init();

@@ -178,14 +178,8 @@ export function isFeatureVisible(featureId: string, user: User | null): boolean 
   }
 
   if (user && !ignoreAdmin) {
-    const email = user.email || "";
-    const role = user.user_metadata?.role || "";
-    const isAdminUser = 
-      email === "admin@example.com" ||
-      email === "buggedbrain2026@gmail.com" ||
-      email === "mujjumujahid1992@gmail.com" ||
-      role === "admin" ||
-      role === "super_admin";
+    const appRole = (user.app_metadata as Record<string, any> | undefined)?.role;
+    const isAdminUser = appRole === "admin" || appRole === "super_admin";
       
     if (isAdminUser) return true;
   }

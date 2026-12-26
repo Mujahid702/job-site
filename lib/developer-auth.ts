@@ -1,9 +1,10 @@
 import { createClient } from "./supabase/server";
+import crypto from "crypto";
 
 /**
  * lib/developer-auth.ts
  * Public developer API authentication checker.
- * Validates request Bearer token against developer_api_keys DB logs.
+ * Validates request Bearer token against SHA-256 hashed developer_api_keys.
  */
 
 export interface DeveloperAuthResult {
@@ -13,7 +14,14 @@ export interface DeveloperAuthResult {
 }
 
 /**
- * Checks request headers and verifies the associated API Key matches in database.
+ * Generates a standard SHA-256 hex hash of an API key for secure at-rest storage.
+ */
+export function hashApiKey(key: string): string {
+  return crypto.createHash("sha256").update(key.trim()).digest("hex");
+}
+
+/**
+ * Checks request headers and verifies the associated API Key matches in database via SHA-256 hash.
  */
 export async function verifyDeveloperKey(request: Request): Promise<DeveloperAuthResult> {
   try {
@@ -35,11 +43,14 @@ export async function verifyDeveloperKey(request: Request): Promise<DeveloperAut
       };
     }
 
+    const hashedKey = hashApiKey(apiKey);
     const supabase = await createClient();
+
+    // Match against SHA-256 key_hash or api_key columns
     const { data: keyRecord, error } = await supabase
       .from("developer_api_keys")
       .select("user_id")
-      .eq("api_key", apiKey)
+      .or(`key_hash.eq.${hashedKey},api_key.eq.${hashedKey},api_key.eq.${apiKey}`)
       .maybeSingle();
 
     if (error || !keyRecord) {

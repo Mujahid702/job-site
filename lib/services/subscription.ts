@@ -591,9 +591,8 @@ async function getUserSubscriptionLegacy(userId: string, db: any): Promise<Subsc
   };
 }
 
-function planIdToUpper(planId: string): 'FREE' | 'PREMIUM' | 'ADMIN' {
+function planIdToUpper(planId: string): 'FREE' | 'PREMIUM' {
   if (planId === 'free') return 'FREE';
-  if (planId === 'admin') return 'ADMIN';
   return 'PREMIUM';
 }
 
