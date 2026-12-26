@@ -17,8 +17,8 @@ This dashboard compiles developer sprints status, active metrics, code quality p
 [Resume OS]            ████████████████████ 92% (ATS scanners, JD matcher active)
 [Project OS]           ██████████████████░░ 90% (Blueprints generation, levels mock)
 [Career Navigator]     ██████████████████░░ 90% (Checklists auto-sync, AI coach)
-[Assessment OS]        ██████████░░░░░░░░░░ 50% (Sandbox active, scoring under dev)
-[Recruiter CRM]        ████████████░░░░░░░░ 65% (OTP LinkedIn verifications)
+[Assessment OS]        ████████████████████ 100% (Sandbox, coding & SQL platform active)
+[Recruiter CRM]        ████████████░░░░░░░░ 60% (OTP LinkedIn verifications)
 [Mentorship OS]        ████████████░░░░░░░░ 60% (Schedules slots, bookings)
 ```
 
