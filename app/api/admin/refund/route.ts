@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { verifyAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, message: "Forbidden. Admin privileges required." }, { status: 403 });
     }
+
+    const supabase = await createClient();
 
     const { paymentId, targetUserId } = await req.json();
 

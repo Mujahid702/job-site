@@ -409,6 +409,7 @@ TARGET ROLE:
       responseSchema: schema,
       temperature: 0.1,
       taskType: 'jd_matcher',
+      userId,
     })
 
     if (!gatewayResponse.success) {

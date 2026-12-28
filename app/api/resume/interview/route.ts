@@ -298,7 +298,55 @@ COMPANY PROFILE FOR ${company}:
         }
       }
 
-      // Return static advanced question as fallback
+      // Advanced/Expert Dynamic Generation if Question 1 or no follow-up context
+      if ((currentDifficulty === "Advanced" || currentDifficulty === "Expert") && apiKey) {
+        try {
+          const systemPrompt = `You are an elite principal engineer and hiring interviewer at ${company || "a tier-1 technology company"}.
+          The candidate is interviewing for target role "${selectRole}" (${selectType} round) at ${currentDifficulty} level.
+          ${companyProfileContext}
+
+          TASK:
+          Generate an authentic, genuinely challenging ${currentDifficulty}-level technical interview question.
+
+          DIRECTIONS:
+          1. Difficulty Calibration:
+             - Advanced/Expert requires testing deep architectural trade-offs, system resilience, concurrency/race conditions, distributed failure modes, caching consistency, or high-scale bottleneck diagnosis.
+             - Must test depth of knowledge and independent technical reasoning, NOT merely obscure trivia or complicated wording.
+          2. Deliver the question, a guiding hint, and an interviewer explanation detailing what engineering signals to evaluate.
+          3. Output strictly valid JSON with "question", "hint", and "explanation".`;
+
+          const schema = {
+            type: "OBJECT",
+            properties: {
+              question: { type: "STRING" },
+              hint: { type: "STRING" },
+              explanation: { type: "STRING" }
+            },
+            required: ["question", "hint", "explanation"]
+          };
+
+          const payload = {
+            contents: [{ parts: [{ text: systemPrompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: schema,
+              temperature: 0.7,
+            }
+          };
+
+          const advancedQ = await callGemini(payload, apiKey, "advanced_question");
+          return NextResponse.json({
+            questions: [{
+              id: "advanced-generated-q",
+              ...advancedQ
+            }]
+          });
+        } catch (apiErr) {
+          console.error("Advanced question generation failed, falling back to bank question", apiErr);
+        }
+      }
+
+      // Return static/bank question as safe fallback
       return NextResponse.json({
         questions: [{
           id: selectedQuestionItem.id || "static-q",

@@ -105,6 +105,70 @@ export async function GET(req: Request) {
       });
     }
 
+    if (type === "question") {
+      // Fetch single Question without exposing solutions, queries, or is_correct flags
+      const { data: qData, error: qErr } = await supabase
+        .from("assessment_questions")
+        .select(`
+          id,
+          topic_id,
+          subtopic_id,
+          question_text,
+          difficulty,
+          type,
+          constraints,
+          input_format,
+          output_format,
+          sample_test_cases,
+          sql_schema_seed,
+          starter_codes,
+          hints,
+          marks,
+          negative_marks,
+          options:assessment_options(id, option_text)
+        `)
+        .eq("id", id)
+        .eq("is_published", true)
+        .maybeSingle();
+
+      if (qErr) throw qErr;
+
+      let question = qData;
+
+      if (!question) {
+        // Fallback: Check preset questions and sanitize them before serving
+        const { PRESET_QUESTIONS } = await import("@/lib/db/assessment");
+        const preset = PRESET_QUESTIONS.find(pq => pq.id === id);
+        if (preset) {
+          question = {
+            id: preset.id,
+            question_text: preset.question_text,
+            difficulty: preset.difficulty,
+            type: preset.type || "MCQ",
+            constraints: preset.constraints,
+            input_format: preset.input_format,
+            output_format: preset.output_format,
+            sample_test_cases: preset.sample_test_cases,
+            sql_schema_seed: preset.sql_schema_seed,
+            starter_codes: preset.starter_codes,
+            hints: preset.hints,
+            marks: 4,
+            negative_marks: 1.0,
+            options: preset.options?.map(o => ({ id: o.id, option_text: o.option_text }))
+          } as any;
+        }
+      }
+
+      if (!question) {
+        return NextResponse.json({ success: false, message: "Question not found" }, { status: 404 });
+      }
+
+      return NextResponse.json({
+        success: true,
+        question
+      });
+    }
+
     return NextResponse.json({ success: false, message: "Invalid details request type" }, { status: 400 });
 
   } catch (err: any) {

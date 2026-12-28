@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       if (adminError) {
         logError(`Admin client failed to delete auth user ${user.id}`, adminError)
         return NextResponse.json(
-          { error: `Identity server error: ${adminError.message}` },
+          { error: 'An unexpected identity server error occurred during account deletion.' },
           { status: 500 }
         )
       }
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     logError('Unexpected error in account deletion endpoint', err)
     return NextResponse.json(
-      { error: err?.message || 'Internal server error.' },
+      { error: 'An unexpected error occurred while deleting your account.' },
       { status: 500 }
     )
   }

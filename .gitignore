@@ -46,3 +46,6 @@ next-env.d.ts
 # AI agent files
 /brain
 /scratch
+
+# Supabase CLI local metadata
+supabase/.temp/

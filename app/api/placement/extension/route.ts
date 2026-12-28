@@ -2,33 +2,39 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createApplication } from "@/lib/db/applications";
 import { invalidateUserCache } from "@/lib/redis";
+import { verifyDeveloperKey } from "@/lib/developer-auth";
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate using Bearer token
+    // 1. Authenticate using verified JWT or Developer API Key
     const authHeader = request.headers.get("Authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return NextResponse.json({ success: false, message: "Unauthorized. Missing Authorization Bearer Token." }, { status: 401 });
     }
 
-    const token = authHeader.substring(7).trim(); // User ID token
+    const token = authHeader.substring(7).trim();
     if (!token) {
       return NextResponse.json({ success: false, message: "Unauthorized. Empty Token." }, { status: 401 });
     }
 
-    // Verify token exists in profiles
     const supabase = await createClient();
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("user_id")
-      .eq("user_id", token)
-      .maybeSingle();
+    let userId: string | null = null;
 
-    if (profileError || !profile) {
-      return NextResponse.json({ success: false, message: "Unauthorized. Invalid Token Key." }, { status: 401 });
+    // Option A: Verify cryptographic Supabase session JWT
+    const { data: { user }, error: userError } = await supabase.auth.getUser(token);
+    if (!userError && user?.id) {
+      userId = user.id;
+    } else {
+      // Option B: Verify registered Developer API key
+      const devAuth = await verifyDeveloperKey(request);
+      if (devAuth.authorized && devAuth.userId) {
+        userId = devAuth.userId;
+      }
     }
 
-    const userId = profile.user_id;
+    if (!userId) {
+      return NextResponse.json({ success: false, message: "Unauthorized. Invalid or expired authentication token." }, { status: 401 });
+    }
 
     // 2. Parse request payload
     const body = await request.json();

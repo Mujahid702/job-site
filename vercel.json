@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/cron/reset-usage",
+      "schedule": "5 0 * * *"
+    },
+    {
+      "path": "/api/missions/reset?type=daily",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/missions/reset?type=weekly",
+      "schedule": "0 0 * * 1"
+    }
+  ]
+}

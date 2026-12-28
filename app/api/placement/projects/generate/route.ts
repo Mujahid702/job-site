@@ -105,7 +105,28 @@ CRITICAL INSTRUCTIONS:
      - Phase 11: Documentation
      - Phase 12: Resume Optimization
    - Each phase must list title, status ("Pending"), tasks (array of 3-5 sub-tasks), estimatedEffort, difficulty, dependencies, learningResources, bestPractices, recruiterExpectation, and the unlocked resumeBullet.
-5. 5-LEVEL PROGRESSIVE MOCK INTERVIEWS:
+5. DOCUMENTATION & README QUALITY (CRITICAL):
+   - **documentation.readme** must be a comprehensive, production-grade Markdown README covering all 17 developer sections:
+     1. Project Title & status badges
+     2. Project Overview
+     3. Problem Statement
+     4. Key Features
+     5. Technology Stack table (Frontend, Backend, Database, Cloud, Monitoring with rationale)
+     6. System Architecture & End-to-End Request Lifecycle
+     7. Project Folder Structure (MUST accurately reflect the chosen frontend and backend frameworks)
+     8. Installation and Setup
+     9. Environment Variables template
+     10. How to Run the Project (Development, Production, Docker Compose)
+     11. API Documentation table (Method, Endpoint, Description, Auth)
+     12. Screenshots / Demo placeholders
+     13. Usage Examples with code
+     14. Testing Instructions (Jest / automated tests)
+     15. Future Improvements roadmap
+     16. Contributing guidelines
+     17. License
+   - **documentation.resume** must provide an ATS-friendly, metric-grounded bullet point without fabricated facts.
+   - **documentation.linkedin** must provide a professional, engaging technical project showcase post.
+6. 5-LEVEL PROGRESSIVE MOCK INTERVIEWS:
     - **interviewQuestions** object must generate:
       - *level1*: Project Explanation Round (10-15 beginner-friendly questions: overview, problem, users, frontend/backend/database workflows).
       - *level2*: Technology Understanding (15-20 questions about specific frameworks/libraries/languages in the stack. E.g. React hooks, SQL indices, Python classes).

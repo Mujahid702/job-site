@@ -232,6 +232,7 @@ export default function AiInterviewPrep() {
   const [selectedCompany, setSelectedCompany] = useState<string>("TCS");
   const [selectedRole, setSelectedRole] = useState<string>("Software Engineer");
   const [selectedType, setSelectedType] = useState<string>("Technical");
+  const [startingDifficulty, setStartingDifficulty] = useState<"Beginner" | "Intermediate" | "Advanced">("Beginner");
   
   // Active Simulation State
   const [currentDifficulty, setCurrentDifficulty] = useState<"Beginner" | "Intermediate" | "Advanced" | "Expert">("Beginner");
@@ -614,10 +615,11 @@ export default function AiInterviewPrep() {
     setSessionTime(0);
     setTimeLeft(selectedDuration);
     setShowTimesUp(false);
-    setCurrentDifficulty("Beginner");
+    const initialDiff = startingDifficulty || "Beginner";
+    setCurrentDifficulty(initialDiff);
     setTimeout(() => {
       startCamera();
-      getNextAdaptiveQuestion("Beginner");
+      getNextAdaptiveQuestion(initialDiff);
     }, 300);
   };
 
@@ -1440,6 +1442,110 @@ export default function AiInterviewPrep() {
                   </div>
                 </div>
 
+                {/* INTERVIEW DIFFICULTY LEVEL SELECTION */}
+                <div className="space-y-3 pt-4 border-t border-slate-100">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
+                      Target Interview Difficulty
+                    </label>
+                    <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
+                      Selected: {startingDifficulty}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {[
+                      {
+                        level: "Beginner" as const,
+                        label: "Beginner",
+                        tag: "Fundamentals & Freshers",
+                        desc: "For students and freshers starting interview preparation.",
+                        scope: "Core concepts, language syntax, basic data structures, and straightforward questions.",
+                        experience: "Limited prior practical experience required.",
+                        color: "emerald"
+                      },
+                      {
+                        level: "Intermediate" as const,
+                        label: "Intermediate",
+                        tag: "Practical & Problem Solving",
+                        desc: "For candidates comfortable with core fundamentals.",
+                        scope: "Real-world project scenarios, API integrations, debugging, and moderate problem solving.",
+                        experience: "Tests ability to explain concepts and apply them in projects.",
+                        color: "blue"
+                      },
+                      {
+                        level: "Advanced" as const,
+                        label: "Advanced",
+                        tag: "Architecture & Trade-offs",
+                        desc: "For candidates with strong technical foundations.",
+                        scope: "Complex problem-solving, architectural trade-offs, scalability, and deep follow-ups.",
+                        experience: "Tests depth of knowledge and independent technical reasoning.",
+                        color: "purple"
+                      }
+                    ].map((diff) => {
+                      const isSelected = startingDifficulty === diff.level;
+                      return (
+                        <div
+                          key={diff.level}
+                          onClick={() => setStartingDifficulty(diff.level)}
+                          className={cn(
+                            "p-4 rounded-2xl border transition-all cursor-pointer text-left flex flex-col justify-between space-y-2.5",
+                            isSelected
+                              ? diff.color === "emerald"
+                                ? "bg-emerald-50/40 border-emerald-400 ring-2 ring-emerald-500/20 shadow-sm"
+                                : diff.color === "blue"
+                                  ? "bg-blue-50/40 border-blue-400 ring-2 ring-blue-500/20 shadow-sm"
+                                  : "bg-purple-50/40 border-purple-400 ring-2 ring-purple-500/20 shadow-sm"
+                              : "bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-slate-50/80"
+                          )}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider",
+                                  diff.color === "emerald"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : diff.color === "blue"
+                                      ? "bg-blue-100 text-blue-800"
+                                      : "bg-purple-100 text-purple-800"
+                                )}
+                              >
+                                {diff.label}
+                              </span>
+                              {isSelected && (
+                                <CheckCircle2
+                                  className={cn(
+                                    "w-4 h-4",
+                                    diff.color === "emerald"
+                                      ? "text-emerald-600"
+                                      : diff.color === "blue"
+                                        ? "text-blue-600"
+                                        : "text-purple-600"
+                                  )}
+                                />
+                              )}
+                            </div>
+                            <strong className="text-xs font-black text-slate-900 block">{diff.tag}</strong>
+                            <p className="text-[10px] text-slate-600 font-semibold leading-tight">{diff.desc}</p>
+                          </div>
+
+                          <div className="space-y-1 pt-2 border-t border-slate-150 text-[9px] text-slate-500 font-medium">
+                            <div>
+                              <strong className="text-slate-700 font-bold">Focus: </strong>
+                              {diff.scope}
+                            </div>
+                            <div>
+                              <strong className="text-slate-700 font-bold">Expectation: </strong>
+                              {diff.experience}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* ADVANCED SIMULATOR CUSTOMIZATIONS */}
                 <div className="space-y-4 pt-4 border-t border-slate-100">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">AI Simulator Options</label>
@@ -1717,25 +1823,45 @@ export default function AiInterviewPrep() {
                     </div>
 
                     <div className="grid grid-cols-4 gap-2 pt-2 text-center text-[10px] font-black">
-                      {(["Beginner", "Intermediate", "Advanced", "Expert"] as const).map((diff) => (
+                      {[
+                        { level: "Beginner" as const, sub: "Fundamentals" },
+                        { level: "Intermediate" as const, sub: "Practical App" },
+                        { level: "Advanced" as const, sub: "Architecture" },
+                        { level: "Expert" as const, sub: "Deep Systems" }
+                      ].map(({ level, sub }) => (
                         <button
-                          key={diff}
+                          key={level}
                           onClick={() => {
-                            setCurrentDifficulty(diff);
+                            setCurrentDifficulty(level);
                             if (isQuestionAnswered || !currentQuestion) {
-                              getNextAdaptiveQuestion(diff);
+                              getNextAdaptiveQuestion(level);
                             }
                           }}
                           className={cn(
-                            "py-1.5 rounded-lg border transition-all cursor-pointer",
-                            currentDifficulty === diff
-                              ? "bg-indigo-50 border-indigo-200 text-indigo-700 font-black shadow-sm"
-                              : "bg-white border-slate-200 text-slate-500 hover:text-slate-800"
+                            "py-2 px-1 rounded-xl border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5",
+                            currentDifficulty === level
+                              ? "bg-indigo-600 border-indigo-600 text-white font-black shadow-sm"
+                              : "bg-white border-slate-200 text-slate-500 hover:text-slate-800 hover:border-slate-300"
                           )}
                         >
-                          {diff}
+                          <span className="text-[10px] leading-tight">{level}</span>
+                          <span className={cn("text-[8px] font-medium leading-tight", currentDifficulty === level ? "text-indigo-100" : "text-slate-400")}>
+                            {sub}
+                          </span>
                         </button>
                       ))}
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-semibold text-slate-600 text-left flex items-center justify-between gap-2 mt-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse shrink-0"></span>
+                        <span>
+                          {currentDifficulty === "Beginner" && "Beginner: Core concepts & fundamentals for freshers (limited practical experience required)."}
+                          {currentDifficulty === "Intermediate" && "Intermediate: Real-world practical scenarios, debugging, and applied problem solving."}
+                          {currentDifficulty === "Advanced" && "Advanced: Complex system design, architectural trade-offs, and scalability questions."}
+                          {currentDifficulty === "Expert" && "Expert: Deep systems engineering, distributed failure modes, and concurrency edge cases."}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -205,56 +205,58 @@ DROP POLICY IF EXISTS "Users can operate on own user xp" ON public.user_xp;
 CREATE POLICY "Users can operate on own user xp" ON public.user_xp
   FOR ALL USING (auth.uid() = user_id OR public.is_admin());
 
-DROP POLICY IF EXISTS "Users can operate on own portfolio generations" ON public.portfolio_generations;
-CREATE POLICY "Users can operate on own portfolio generations" ON public.portfolio_generations
-  FOR ALL USING (auth.uid() = user_id OR public.is_admin());
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'portfolio_generations') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own portfolio generations" ON public.portfolio_generations';
+    EXECUTE 'CREATE POLICY "Users can operate on own portfolio generations" ON public.portfolio_generations FOR ALL USING (auth.uid() = user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own portfolio projects" ON public.portfolio_projects;
-CREATE POLICY "Users can operate on own portfolio projects" ON public.portfolio_projects
-  FOR ALL USING (auth.uid() = user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'portfolio_projects') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own portfolio projects" ON public.portfolio_projects';
+    EXECUTE 'CREATE POLICY "Users can operate on own portfolio projects" ON public.portfolio_projects FOR ALL USING (auth.uid() = user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own student projects" ON public.student_projects;
-CREATE POLICY "Users can operate on own student projects" ON public.student_projects
-  FOR ALL USING (auth.uid() = user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'student_projects') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own student projects" ON public.student_projects';
+    EXECUTE 'CREATE POLICY "Users can operate on own student projects" ON public.student_projects FOR ALL USING (auth.uid() = user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own referrals" ON public.referrals;
-CREATE POLICY "Users can operate on own referrals" ON public.referrals
-  FOR ALL USING (auth.uid() = referrer_user_id OR auth.uid() = referred_user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'referrals') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own referrals" ON public.referrals';
+    EXECUTE 'CREATE POLICY "Users can operate on own referrals" ON public.referrals FOR ALL USING (auth.uid() = referrer_user_id OR auth.uid() = referred_user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own streaks" ON public.user_streaks;
-CREATE POLICY "Users can operate on own streaks" ON public.user_streaks
-  FOR ALL USING (auth.uid() = user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_streaks') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own streaks" ON public.user_streaks';
+    EXECUTE 'CREATE POLICY "Users can operate on own streaks" ON public.user_streaks FOR ALL USING (auth.uid() = user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own interview sessions" ON public.interview_sessions;
-CREATE POLICY "Users can operate on own interview sessions" ON public.interview_sessions
-  FOR ALL USING (auth.uid() = user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'interview_sessions') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own interview sessions" ON public.interview_sessions';
+    EXECUTE 'CREATE POLICY "Users can operate on own interview sessions" ON public.interview_sessions FOR ALL USING (auth.uid() = user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own interview answers" ON public.interview_answers;
-CREATE POLICY "Users can operate on own interview answers" ON public.interview_answers
-  FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.interview_sessions s
-      WHERE s.id = session_id AND (s.user_id = auth.uid() OR public.is_admin())
-    )
-  );
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'interview_answers') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own interview answers" ON public.interview_answers';
+    EXECUTE 'CREATE POLICY "Users can operate on own interview answers" ON public.interview_answers FOR ALL USING (EXISTS (SELECT 1 FROM public.interview_sessions s WHERE s.id = session_id AND (s.user_id = auth.uid() OR public.is_admin())))';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own recruiter verifications" ON public.recruiter_verifications;
-CREATE POLICY "Users can operate on own recruiter verifications" ON public.recruiter_verifications
-  FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.recruiters r
-      WHERE r.id = recruiter_id
-      AND (r.user_id = auth.uid() OR public.is_admin())
-    )
-  );
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recruiter_verifications') AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recruiters') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own recruiter verifications" ON public.recruiter_verifications';
+    EXECUTE 'CREATE POLICY "Users can operate on own recruiter verifications" ON public.recruiter_verifications FOR ALL USING (EXISTS (SELECT 1 FROM public.recruiters r WHERE r.id = recruiter_id AND (r.user_id = auth.uid() OR public.is_admin())))';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own recruiter reports" ON public.recruiter_reports;
-CREATE POLICY "Users can operate on own recruiter reports" ON public.recruiter_reports
-  FOR ALL USING (auth.uid() = reporter_user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recruiter_reports') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own recruiter reports" ON public.recruiter_reports';
+    EXECUTE 'CREATE POLICY "Users can operate on own recruiter reports" ON public.recruiter_reports FOR ALL USING (auth.uid() = reporter_user_id OR public.is_admin())';
+  END IF;
 
-DROP POLICY IF EXISTS "Users can operate on own recruiter ratings" ON public.recruiter_ratings;
-CREATE POLICY "Users can operate on own recruiter ratings" ON public.recruiter_ratings
-  FOR ALL USING (auth.uid() = user_id OR public.is_admin());
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recruiter_ratings') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Users can operate on own recruiter ratings" ON public.recruiter_ratings';
+    EXECUTE 'CREATE POLICY "Users can operate on own recruiter ratings" ON public.recruiter_ratings FOR ALL USING (auth.uid() = user_id OR public.is_admin())';
+  END IF;
+END $$;
 
 -- 5. Community Tables policies
 DROP POLICY IF EXISTS "Anyone can select community posts" ON public.community_posts;

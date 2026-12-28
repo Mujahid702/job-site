@@ -1,3 +1,5 @@
+import { getScopedKey } from '@/lib/security/LocalStorage'
+
 export type QueueState = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
 
 export interface QueueTask {
@@ -219,11 +221,40 @@ async function processTask(task: QueueTask) {
       throw new Error(result.message || result.error || 'Request processing failed.')
     }
 
+    const extractedRawText = result.rawText || result.data?.rawText || task.payload?.text || ''
+    const taskResult = (result.data && typeof result.data === 'object' && !Array.isArray(result.data))
+      ? {
+          ...result.data,
+          data: result.data,
+          rawText: extractedRawText,
+        }
+      : (typeof result === 'object' && result !== null
+          ? { ...result, rawText: extractedRawText }
+          : result)
+
     updateTask(task.id, {
       status: 'COMPLETED',
       progress: 100,
-      result: result.data || result,
+      result: taskResult,
     })
+
+    if (task.type === 'ats' && extractedRawText && typeof window !== 'undefined') {
+      const targetUserId = task.payload?.userId ?? null
+      const resumeName = task.payload?.fileName || (task.payload?.text ? 'Pasted Resume Text' : 'Resume')
+      const timestamp = new Date().toISOString()
+
+      try {
+        localStorage.setItem(getScopedKey('last_analyzed_resume_text', targetUserId), extractedRawText)
+        localStorage.setItem(getScopedKey('last_analyzed_resume_name', targetUserId), resumeName)
+        localStorage.setItem(getScopedKey('last_analyzed_resume_timestamp', targetUserId), timestamp)
+        localStorage.removeItem(getScopedKey('jd_match_history', targetUserId))
+        localStorage.removeItem(getScopedKey('resume_enhance_result', targetUserId))
+        localStorage.removeItem(getScopedKey('resume_builder_cache', targetUserId))
+        window.dispatchEvent(new Event('active_resume_updated'))
+      } catch (storageErr) {
+        console.warn('Queue auto-cache of analyzed resume encountered an error:', storageErr)
+      }
+    }
   } catch (err: any) {
     clearInterval(progressTimer)
     updateTask(task.id, {

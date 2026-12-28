@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 import RemainingUsageBadge from "./RemainingUsageBadge";
 import UpgradeBanner from "./UpgradeBanner";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 
 const TARGET_ROLES = [
   "Software Engineer",
@@ -164,10 +165,10 @@ export default function AiResumeEnhancer({ onScoreUpdate, onTabChange, userId }:
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedKey = localStorage.getItem("gemini_api_key") || "";
+      const savedKey = localStorage.getItem(getScopedKey("gemini_api_key", userId || null)) || localStorage.getItem("gemini_api_key") || "";
       setApiKey(savedKey);
     }
-  }, []);
+  }, [userId]);
 
   const handleEnhance = async () => {
     if (!content.trim()) {
@@ -220,13 +221,38 @@ export default function AiResumeEnhancer({ onScoreUpdate, onTabChange, userId }:
   };
 
   const highlightWeakVerbs = (text: string, weakVerbs: { verb: string }[]) => {
-    if (!weakVerbs || weakVerbs.length === 0) return text;
-    let highlighted = text;
-    weakVerbs.forEach(({ verb }) => {
-      const regex = new RegExp(`\\b(${verb})\\b`, "gi");
-      highlighted = highlighted.replace(regex, `<span class="bg-amber-100 text-amber-900 px-1 rounded font-bold border border-amber-200">$1</span>`);
-    });
-    return <span dangerouslySetInnerHTML={{ __html: highlighted }} />;
+    if (!text) return null;
+    if (!weakVerbs || weakVerbs.length === 0) return <span>{text}</span>;
+
+    const escapedVerbs = weakVerbs
+      .map(v => v.verb.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .filter(Boolean);
+
+    if (escapedVerbs.length === 0) return <span>{text}</span>;
+
+    const regex = new RegExp(`\\b(${escapedVerbs.join("|")})\\b`, "gi");
+    const parts = text.split(regex);
+
+    return (
+      <span>
+        {parts.map((part, index) => {
+          const isMatch = weakVerbs.some(
+            v => v.verb.toLowerCase() === part.toLowerCase()
+          );
+          if (isMatch) {
+            return (
+              <span
+                key={index}
+                className="bg-amber-100 text-amber-900 px-1 rounded font-bold border border-amber-200"
+              >
+                {part}
+              </span>
+            );
+          }
+          return <React.Fragment key={index}>{part}</React.Fragment>;
+        })}
+      </span>
+    );
   };
 
   return (

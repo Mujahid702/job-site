@@ -16,24 +16,40 @@ export default function Header() {
   const supabase = createClient();
 
   useEffect(() => {
-    const checkAdmin = (u: User | null) => {
-      if (!u) return false;
-      return u.email === 'admin@example.com' || 
-             u.email === 'buggedbrain2026@gmail.com' || 
-             u.email === 'mujjumujahid1992@gmail.com' || 
-             u.user_metadata?.role === 'admin';
+    const verifyAdminStatus = async (u: User | null) => {
+      if (!u) {
+        setIsAdmin(false);
+        return;
+      }
+      const appRole = (u.app_metadata as Record<string, any> | undefined)?.role;
+      if (appRole === 'admin' || appRole === 'super_admin') {
+        setIsAdmin(true);
+        return;
+      }
+      try {
+        const { data: roleRecord } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', u.id)
+          .maybeSingle();
+        const role = roleRecord?.role;
+        setIsAdmin(role === 'admin' || role === 'super_admin');
+      } catch {
+        setIsAdmin(false);
+      }
     };
 
     const getUser = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       setUser(user);
-      setIsAdmin(checkAdmin(user));
+      await verifyAdminStatus(user);
     };
     getUser();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null);
-      setIsAdmin(checkAdmin(session?.user ?? null));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      const activeUser = session?.user ?? null;
+      setUser(activeUser);
+      await verifyAdminStatus(activeUser);
       if (event === "SIGNED_OUT") {
         import("@/lib/security/LocalStorage").then(({ purgeAllScopedData }) => {
           purgeAllScopedData();

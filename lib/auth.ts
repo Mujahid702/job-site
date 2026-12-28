@@ -1,29 +1,31 @@
 import { NextResponse } from 'next/server'
 import { User } from '@supabase/supabase-js'
 
+/**
+ * Resolves user role strictly from server-authoritative claims.
+ * NEVER trust user.user_metadata, which is client-writable via Supabase client SDK.
+ */
 export function getUserRole(user: User): 'super_admin' | 'admin' | 'user' {
-  const email = user.email || ''
-  const role = user.user_metadata?.role
-
-  if (
-    email === 'mujjumujahid1992@gmail.com' ||
-    email === 'buggedbrain2026@gmail.com' ||
-    role === 'super_admin'
-  ) {
+  // 1. Check server-authoritative app_metadata (set only by Supabase admin/service role)
+  const appRole = (user.app_metadata as Record<string, any> | undefined)?.role
+  if (appRole === 'super_admin') {
     return 'super_admin'
   }
-
-  if (email === 'admin@example.com' || role === 'admin') {
+  if (appRole === 'admin') {
     return 'admin'
   }
 
   return 'user'
 }
 
+/**
+ * Checks whether the given user is an admin or super_admin.
+ * Strictly verifies against server-side app_metadata or the authoritative public.user_roles DB table.
+ */
 export async function isAdmin(user: User): Promise<boolean> {
   try {
-    const hardcodedRole = getUserRole(user);
-    if (hardcodedRole === 'admin' || hardcodedRole === 'super_admin') {
+    const trustedRole = getUserRole(user);
+    if (trustedRole === 'admin' || trustedRole === 'super_admin') {
       return true;
     }
 
@@ -41,10 +43,14 @@ export async function isAdmin(user: User): Promise<boolean> {
   }
 }
 
+/**
+ * Checks whether the given user is a super_admin.
+ * Strictly verifies against server-side app_metadata or the authoritative public.user_roles DB table.
+ */
 export async function isSuperAdmin(user: User): Promise<boolean> {
   try {
-    const hardcodedRole = getUserRole(user);
-    if (hardcodedRole === 'super_admin') {
+    const trustedRole = getUserRole(user);
+    if (trustedRole === 'super_admin') {
       return true;
     }
 
@@ -69,6 +75,10 @@ export interface VerifyAuthResult {
   user: User | null
 }
 
+/**
+ * Verifies that the incoming request has an authenticated session and an authoritative admin role.
+ * Rejects any unverified, client-supplied user_metadata claims.
+ */
 export async function verifyAdmin(): Promise<VerifyAuthResult> {
   try {
     const { createClient } = await import('@/lib/supabase/server')
@@ -90,9 +100,9 @@ export async function verifyAdmin(): Promise<VerifyAuthResult> {
       }
     }
 
-    // 1. Direct role check via user email and metadata
-    const hardcodedRole = getUserRole(user);
-    if (hardcodedRole === 'admin' || hardcodedRole === 'super_admin') {
+    // 1. Check server-authoritative app_metadata (never client-writable user_metadata)
+    const trustedRole = getUserRole(user);
+    if (trustedRole === 'admin' || trustedRole === 'super_admin') {
       return {
         authenticated: true,
         authorized: true,
@@ -101,7 +111,7 @@ export async function verifyAdmin(): Promise<VerifyAuthResult> {
       }
     }
 
-    // 2. Database user_roles table lookup
+    // 2. Authoritative database user_roles table lookup
     const { data: roleRecord } = await supabase
       .from('user_roles')
       .select('role')

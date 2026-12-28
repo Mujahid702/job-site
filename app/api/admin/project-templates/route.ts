@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { verifyAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-// 1. Fetch all templates
+// 1. Fetch all templates (Admin only)
 export async function GET() {
   try {
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ error: "Access denied. Admin privileges required." }, { status: 403 });
+    }
+
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("project_templates")
@@ -24,23 +30,12 @@ export async function GET() {
 // 2. Insert or update template (Admin only)
 export async function POST(request: Request) {
   try {
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ error: "Access denied. Admin privileges required." }, { status: 403 });
+    }
+
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized access." }, { status: 401 });
-    }
-
-    // Verify admin role
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.role !== "admin") {
-      return NextResponse.json({ error: "Access denied. Admin privileges required." }, { status: 403 });
-    }
 
     const body = await request.json().catch(() => ({}));
     const {
@@ -107,22 +102,12 @@ export async function POST(request: Request) {
 // 3. Delete template (Admin only)
 export async function DELETE(request: Request) {
   try {
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ error: "Access denied. Admin privileges required." }, { status: 403 });
+    }
+
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized access." }, { status: 401 });
-    }
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.role !== "admin") {
-      return NextResponse.json({ error: "Access denied. Admin privileges required." }, { status: 403 });
-    }
 
     const url = new URL(request.url);
     const id = url.searchParams.get("id");

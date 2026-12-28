@@ -5,7 +5,7 @@ create extension if not exists "uuid-ossp";
 
 -- 1. Profiles Table (for Resume Builder and career data)
 create table if not exists public.profiles (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid unique not null references auth.users(id) on delete cascade,
   full_name text,
   email text,
@@ -38,9 +38,43 @@ create table if not exists public.profiles (
   updated_at timestamptz default timezone('utc'::text, now()) not null
 );
 
+-- 0. Job Postings Table
+create table if not exists public.job_postings (
+  id uuid primary key default gen_random_uuid(),
+  drive_title text not null,
+  drive_slug text not null,
+  company_name text not null,
+  company_logo text,
+  company_website text,
+  location text,
+  job_type text,
+  experience_level text,
+  salary_range text,
+  apply_link text not null,
+  drive_description text,
+  eligibility_criteria text,
+  key_responsibilities text,
+  required_skills text,
+  selection_process text,
+  resume_tips text,
+  interview_questions_tips text,
+  meta_title text,
+  meta_description text,
+  keywords text,
+  category text,
+  tags text[],
+  is_featured boolean default false,
+  is_active boolean default true,
+  expiry_date timestamptz,
+  created_at timestamptz default timezone('utc'::text, now()) not null,
+  updated_at timestamptz default timezone('utc'::text, now()) not null
+);
+
+alter table public.job_postings enable row level security;
+
 -- 2. Saved Jobs Table
 create table if not exists public.saved_jobs (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   job_id uuid not null references public.job_postings(id) on delete cascade,
   saved_at timestamptz default timezone('utc'::text, now()) not null,
@@ -49,7 +83,7 @@ create table if not exists public.saved_jobs (
 
 -- 3. Roadmap Progress Table
 create table if not exists public.roadmap_progress (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   roadmap_name text not null,
   step_name text not null,
@@ -60,7 +94,7 @@ create table if not exists public.roadmap_progress (
 
 -- 4. Placement Scores Table
 create table if not exists public.placement_scores (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid unique not null references auth.users(id) on delete cascade,
   score integer default 0,
   resume_score integer default 0,
@@ -72,7 +106,7 @@ create table if not exists public.placement_scores (
 
 -- 5. Resume Scans Table
 create table if not exists public.resume_scans (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   resume_name text,
   ats_score integer,
@@ -83,7 +117,7 @@ create table if not exists public.resume_scans (
 
 -- 6. JD Matches Table
 create table if not exists public.jd_matches (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   job_role text,
   match_score integer,
@@ -93,7 +127,7 @@ create table if not exists public.jd_matches (
 
 -- 7. Mentor Bookings Table
 create table if not exists public.mentor_bookings (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   mentor_name text,
   session_type text,
@@ -105,7 +139,7 @@ create table if not exists public.mentor_bookings (
 
 -- 8. Community Posts Table
 create table if not exists public.community_posts (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   title text,
   content text,
@@ -116,7 +150,7 @@ create table if not exists public.community_posts (
 
 -- 9. Community Comments Table
 create table if not exists public.community_comments (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   post_id uuid not null references public.community_posts(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   content text not null,
@@ -125,7 +159,7 @@ create table if not exists public.community_comments (
 
 -- 10. Community Reports Table
 create table if not exists public.community_reports (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   post_id uuid not null references public.community_posts(id) on delete cascade,
   reporter_id uuid not null references auth.users(id) on delete cascade,
   reason text not null,
@@ -204,7 +238,7 @@ create policy "Users can operate on own reports" on public.community_reports
 
 -- 11. Applications Table (CRM & Application Tracker OS)
 create table if not exists public.applications (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   job_id uuid references public.job_postings(id) on delete set null,
   job_title text not null,
@@ -227,7 +261,7 @@ create table if not exists public.applications (
 
 -- 12. Application History Table (Status Timeline)
 create table if not exists public.application_history (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   application_id uuid not null references public.applications(id) on delete cascade,
   status text not null,
   changed_at timestamptz default timezone('utc'::text, now()) not null,
@@ -255,7 +289,7 @@ create policy "Users can operate on own application history" on public.applicati
 
 -- 13. Resume Analytics Table
 create table if not exists public.resume_analytics (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   resume_id uuid references public.resume_scans(id) on delete cascade,
   ats_score integer not null,
@@ -280,7 +314,7 @@ create policy "Users can operate on own resume analytics" on public.resume_analy
 
 -- 14. Placement Readiness Table
 create table if not exists public.placement_readiness (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid unique not null references auth.users(id) on delete cascade,
   pri_score integer default 0,
   resume_score integer default 0,
@@ -305,7 +339,7 @@ create policy "Users can operate on own placement readiness" on public.placement
 
 -- 15. Audit Logs Table
 create table if not exists public.audit_logs (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   admin_id uuid references auth.users(id) on delete set null,
   admin_name text not null,
   action text not null,
@@ -325,7 +359,7 @@ create policy "Admins can insert audit logs" on public.audit_logs
 
 -- 16. Analytics Daily Aggregations Table
 create table if not exists public.analytics_daily (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   date date unique not null,
   total_users integer default 0,
   active_users integer default 0,
@@ -346,7 +380,7 @@ create policy "Admins can manage daily analytics" on public.analytics_daily
 
 -- 17. Analytics Monthly Aggregations Table
 create table if not exists public.analytics_monthly (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   month text unique not null, -- format: YYYY-MM
   total_users integer default 0,
   active_users integer default 0,
@@ -367,7 +401,7 @@ create policy "Admins can manage monthly analytics" on public.analytics_monthly
 
 -- 18. Analytics Events Table (for telemetry tracking e.g. AI calls, clicks)
 create table if not exists public.analytics_events (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   event_type text not null, -- 'ats_scan', 'jd_match', 'resume_enhance', 'placement_copilot_request', 'page_view', etc.
   user_id uuid references auth.users(id) on delete set null,
   metadata jsonb default '{}'::jsonb,
@@ -381,7 +415,7 @@ create policy "Admins can manage analytics events" on public.analytics_events
 
 -- 19. Placement Missions Table
 create table if not exists public.placement_missions (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   title text not null,
   description text not null,
   category text not null,
@@ -395,7 +429,7 @@ create table if not exists public.placement_missions (
 
 -- 20. User Missions Table
 create table if not exists public.user_missions (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   mission_id uuid not null references public.placement_missions(id) on delete cascade,
   progress integer not null default 0,
@@ -409,7 +443,7 @@ create table if not exists public.user_missions (
 
 -- 21. User XP Table
 create table if not exists public.user_xp (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid unique not null references auth.users(id) on delete cascade,
   total_xp integer not null default 0,
   current_level integer not null default 1,

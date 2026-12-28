@@ -640,11 +640,12 @@ export async function claimMissionReward(
   // Real Database Flow
   const db = await getDb(supabaseClient);
   try {
-    // 1. Fetch user mission row
+    // 1. Fetch user mission row and verify user ownership
     const { data: um, error: umErr } = await db
       .from("user_missions")
       .select("*, mission:placement_missions(*)")
       .eq("id", userMissionId)
+      .eq("user_id", userId)
       .single();
 
     if (umErr || !um) {
@@ -655,46 +656,22 @@ export async function claimMissionReward(
       return { success: false, xpGained: 0, levelUp: false, newLevel: 1, priGained: 0, error: "Mission not completed yet" };
     }
 
-    // Wait, in `supabase_missions.sql`, we created the `user_missions` table. We can add a `claimed` boolean column or just use `completed` as a transition state.
-    // Wait, if we alter `user_missions` to add `claimed boolean default false`, that's extremely clean!
-    // Let's check: in `supabase_missions.sql` we wrote:
-    // `completed BOOLEAN NOT NULL DEFAULT false`
-    // Let's modify both `supabase_missions.sql` and `supabase_persistence.sql` to add `claimed BOOLEAN DEFAULT false NOT NULL`!
-    // Yes, this is 100% correct, robust, and clean!
-    // Let's add that column.
-    
-    // For now, let's proceed with adding it in our logic as well. We can run a migration or just handle it if it fails.
-    // Wait! Is the column already created? No, we haven't run the migration yet, so we can edit `supabase_missions.sql` and `supabase_persistence.sql` to add `claimed BOOLEAN DEFAULT false NOT NULL`!
-    // Let's do that immediately to make sure our schemas are perfectly aligned.
-    // Wait, let's look at `supabase_missions.sql`. Let's replace the create table command for `user_missions` to add `claimed boolean default false not null`.
-    
-    // First, let's complete the claim function in `lib/db/missions.ts`. We assume there is a `claimed` column. We will make sure the tables have it.
-    // Let's look at how we write the claim transaction:
-    // A. Update user_missions claimed flag
-    // B. Add XP to user_xp
-    // C. Add PRI score to placement_readiness
-    
-    // Let's check: if it is already claimed:
-    // We can query: `select claimed from user_missions where id = userMissionId`
-    // If it's true, return error.
-    
-    const { data: checkClaimed } = await db
-      .from("user_missions")
-      .select("claimed")
-      .eq("id", userMissionId)
-      .single();
-
-    if (checkClaimed?.claimed) {
-      return { success: false, xpGained: 0, levelUp: false, newLevel: 1, priGained: 0, error: "Reward already claimed" };
-    }
-
-    // Set claimed = true
-    const { error: claimErr } = await db
+    // 2. Atomic test-and-set to prevent TOCTOU concurrency race conditions
+    // Only updates if claimed is currently false, returning the updated row ID
+    const { data: updatedRows, error: claimErr } = await db
       .from("user_missions")
       .update({ claimed: true })
-      .eq("id", userMissionId);
+      .eq("id", userMissionId)
+      .eq("user_id", userId)
+      .eq("claimed", false)
+      .select("id");
 
     if (claimErr) throw claimErr;
+
+    // If no row was updated, a concurrent request already claimed the reward
+    if (!updatedRows || updatedRows.length === 0) {
+      return { success: false, xpGained: 0, levelUp: false, newLevel: 1, priGained: 0, error: "Reward already claimed" };
+    }
 
     const mission = um.mission;
     const xpReward = mission.xp_reward;

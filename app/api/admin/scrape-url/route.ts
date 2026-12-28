@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { z } from "zod";
+import { validateSafeUrl } from "@/lib/security/ssrf";
 
 const scrapeUrlSchema = z.object({
   url: z.string().trim().url("Invalid URL format").min(1, "URL is required")
@@ -40,7 +41,17 @@ export async function POST(request: Request) {
 
     const { url } = validation.data;
 
-    console.log(`Starting scrape for URL: ${url}`);
+    // 4. SSRF Defense: Validate URL against private/cloud metadata ranges
+    const ssrfCheck = await validateSafeUrl(url);
+    if (!ssrfCheck.safe) {
+      console.warn(`[SSRF Blocked] URL: ${url}, Reason: ${ssrfCheck.reason}`);
+      return NextResponse.json(
+        { success: false, message: `URL rejected: ${ssrfCheck.reason}` },
+        { status: 400, headers: limitResult.headers }
+      );
+    }
+
+    console.log(`Starting scrape for URL: ${url} (Resolved IP: ${ssrfCheck.resolvedIp})`);
 
     // Fetch the URL with custom browser-like headers to prevent getting blocked by anti-scraping firewalls
     const response = await fetch(url, {
@@ -164,7 +175,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     console.error("Scraper API Error:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to scrape job details from the provided URL." },
+      { error: "Failed to scrape job details from the provided URL." },
       { status: 500 }
     );
   }

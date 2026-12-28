@@ -124,8 +124,9 @@ interface AtsResumeAnalyzerProps {
   onAnalysisComplete?: (data: {
     atsScore: number;
     rawText: string;
-    categories: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    roleMatch: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    categories: Record<string, any>;
+    roleMatch: Record<string, any>;
+    resumeName?: string;
   }) => void;
 }
 
@@ -224,6 +225,21 @@ export default function AtsResumeAnalyzer({ onScoreUpdate, onTabChange, onAnalys
 
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [taskProgress, setTaskProgress] = useState<number>(0);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const wasScanningRef = useRef<boolean>(false);
+
+  // Auto-scroll to results section upon successful scan completion
+  useEffect(() => {
+    if (wasScanningRef.current && !isScanning && result) {
+      const timer = setTimeout(() => {
+        if (resultsRef.current) {
+          resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+    wasScanningRef.current = isScanning;
+  }, [isScanning, result]);
 
   useEffect(() => {
     if (!activeTaskId) return;
@@ -239,12 +255,25 @@ export default function AtsResumeAnalyzer({ onScoreUpdate, onTabChange, onAnalys
           setScanStep("Queued (Waiting for background thread)...");
         } else if (updatedTask.status === "COMPLETED") {
           setIsScanning(false);
-          const resData = updatedTask.result.data || updatedTask.result;
+          const resData = updatedTask.result?.data || updatedTask.result;
           setResult(resData);
-          if (updatedTask.result.rawText) {
+
+          const rawTextToCache = 
+            updatedTask.result?.rawText || 
+            updatedTask.result?.data?.rawText || 
+            updatedTask.payload?.text || 
+            resumeText || 
+            "";
+
+          const resumeNameToCache = 
+            uploadedFile?.name || 
+            updatedTask.payload?.fileName || 
+            (resumeText || updatedTask.payload?.text ? "Pasted Resume Text" : "Resume");
+
+          if (rawTextToCache) {
             // Store resume text and rich metadata for cross-module synchronization
-            localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), updatedTask.result.rawText);
-            localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), uploadedFile?.name || resumeText ? "Pasted Resume Text" : "Resume");
+            localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), rawTextToCache);
+            localStorage.setItem(getScopedKey("last_analyzed_resume_name", userId), resumeNameToCache);
             localStorage.setItem(getScopedKey("last_analyzed_resume_timestamp", userId), new Date().toISOString());
             // Invalidate all stale cached analyses across Resume OS modules
             localStorage.removeItem(getScopedKey("jd_match_history", userId));
@@ -255,15 +284,16 @@ export default function AtsResumeAnalyzer({ onScoreUpdate, onTabChange, onAnalys
             }
             import("@/components/RemainingUsageBadge").then(({ triggerBadgeRefresh }) => triggerBadgeRefresh());
           }
-          if (onAnalysisComplete && resData.atsScore) {
+          if (onAnalysisComplete && resData?.atsScore) {
             onAnalysisComplete({
               atsScore: resData.atsScore,
-              rawText: updatedTask.result.rawText || "",
+              rawText: rawTextToCache,
               categories: resData.categories,
-              roleMatch: resData.roleMatch
+              roleMatch: resData.roleMatch,
+              resumeName: resumeNameToCache,
             });
           }
-          if (onScoreUpdate && resData.atsScore) {
+          if (onScoreUpdate && resData?.atsScore) {
             onScoreUpdate(resData.atsScore);
           }
           setActiveTaskId(null);
@@ -316,7 +346,8 @@ export default function AtsResumeAnalyzer({ onScoreUpdate, onTabChange, onAnalys
         fileName,
         fileType,
         text: resumeText,
-        targetRole: targetRoleToSend
+        targetRole: targetRoleToSend,
+        userId: userId || null
       };
 
       const task = enqueueTask("ats", payload);
@@ -601,9 +632,10 @@ export default function AtsResumeAnalyzer({ onScoreUpdate, onTabChange, onAnalys
       {/* EVALUATION RESULTS PANELS */}
       {result && !isScanning && (
         <motion.div
+          ref={resultsRef}
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-12"
+          className="scroll-mt-24 space-y-12"
         >
           {/* TOP CARD: MAIN SCORE & ROLE MATCH WIDGET */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">

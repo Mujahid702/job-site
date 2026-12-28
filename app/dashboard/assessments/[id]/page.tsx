@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/client";
 interface Option {
   id?: string;
   option_text: string;
-  is_correct: boolean;
+  is_correct?: boolean;
 }
 
 interface Question {
@@ -58,6 +58,7 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
   const [loadingAi, setLoadingAi] = useState<boolean>(false);
   const [selectedOption, setSelectedOption] = useState<string>("");
   const [mcqChecked, setMcqChecked] = useState<boolean>(false);
+  const [mcqResult, setMcqResult] = useState<{ isCorrect: boolean; explanation?: string; correctAnswer?: string } | null>(null);
 
   const supabase = createClient();
 
@@ -65,43 +66,11 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
     async function loadQuestion() {
       setLoading(true);
       try {
-        // Query assessment question details
-        const { data: qData, error: qError } = await supabase
-          .from("assessment_questions")
-          .select(`
-            *,
-            options:assessment_options(*)
-          `)
-          .eq("id", id)
-          .maybeSingle();
-
-        if (qError) throw qError;
-
-        let loadedQ: Question | null = qData;
-
-        // Fallback: If not found in database, check preset seeds
-        if (!loadedQ) {
-          const { PRESET_QUESTIONS } = await import("@/lib/db/assessment");
-          const preset = PRESET_QUESTIONS.find(pq => pq.id === id);
-          if (preset) {
-            loadedQ = {
-              id: preset.id,
-              question_text: preset.question_text,
-              difficulty: preset.difficulty,
-              type: preset.type || "MCQ",
-              constraints: preset.constraints,
-              input_format: preset.input_format,
-              output_format: preset.output_format,
-              sample_test_cases: preset.sample_test_cases,
-              sql_schema_seed: preset.sql_schema_seed,
-              starter_codes: preset.starter_codes,
-              explanation: preset.explanation,
-              hints: preset.hints,
-              options: preset.options,
-              correct_answer_text: preset.correct_answer_text
-            };
-          }
-        }
+        // Query sanitized assessment question details via server endpoint
+        const res = await fetch(`/api/assessments/details?type=question&id=${encodeURIComponent(id)}`);
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || "Failed to load challenge");
+        const loadedQ: Question | null = json.question;
 
         if (loadedQ) {
           setQuestion(loadedQ);
@@ -271,17 +240,35 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
     }
   };
 
-  // MCQ Checking
+  // MCQ Checking with server-side authoritative evaluation
   const handleCheckMCQ = async () => {
     if (!question) return;
-    setMcqChecked(true);
 
     const chosenOption = question.options?.find(o => o.option_text === selectedOption);
-    const isCorrect = chosenOption?.is_correct || false;
 
     try {
-      // 1. Start session
-      const startRes = await fetch("/api/assessment/session/start", {
+      // 1. Authoritative server evaluation to prevent answer key leak
+      const evalRes = await fetch("/api/assessments/evaluate-mcq", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          questionId: question.id,
+          selectedOptionText: selectedOption,
+          selectedOptionId: chosenOption?.id
+        })
+      });
+      const evalData = await evalRes.json();
+      if (evalRes.ok && evalData.success) {
+        setMcqResult({
+          isCorrect: evalData.isCorrect,
+          explanation: evalData.explanation,
+          correctAnswer: evalData.correctAnswer
+        });
+        setMcqChecked(true);
+      }
+
+      // 2. Start session
+      const startRes = await fetch("/api/assessments/session/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -295,8 +282,8 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
       if (!startRes.ok || !startData.success) return;
       const sessionId = startData.sessionId;
 
-      // 2. Submit answer
-      await fetch("/api/assessment/session/submit", {
+      // 3. Submit answer
+      await fetch("/api/assessments/session/answer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -306,8 +293,8 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
         })
       });
 
-      // 3. Complete session
-      await fetch("/api/assessment/session/complete", {
+      // 4. Complete session
+      await fetch("/api/assessments/session/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId })
@@ -470,16 +457,16 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
                 ) : (
                   <div className={cn(
                     "p-4 rounded-2xl border text-xs font-bold flex items-center gap-3",
-                    selectedOption.toLowerCase() === (question.correct_answer_text || "").toLowerCase()
+                    mcqResult?.isCorrect
                       ? "bg-emerald-50 border-emerald-200 text-emerald-700"
                       : "bg-rose-50 border-rose-150 text-rose-600"
                   )}>
-                    {selectedOption.toLowerCase() === (question.correct_answer_text || "").toLowerCase() ? (
+                    {mcqResult?.isCorrect ? (
                       <>
                         <CheckCircle className="w-5 h-5 shrink-0" />
                         <div>
                           <p className="font-black leading-none">Correct Answer!</p>
-                          <p className="text-[10px] font-semibold mt-1">{question.explanation || "Well solved!"}</p>
+                          <p className="text-[10px] font-semibold mt-1">{mcqResult.explanation || "Well solved!"}</p>
                         </div>
                       </>
                     ) : (
@@ -487,7 +474,7 @@ export default function AssessmentWorkspacePage({ params }: { params: Promise<{ 
                         <XCircle className="w-5 h-5 shrink-0" />
                         <div>
                           <p className="font-black leading-none">Incorrect Answer</p>
-                          <p className="text-[10px] font-semibold mt-1">Expected: {question.correct_answer_text}</p>
+                          <p className="text-[10px] font-semibold mt-1">Expected: {mcqResult?.correctAnswer || "Check concept notes."}</p>
                         </div>
                       </>
                     )}

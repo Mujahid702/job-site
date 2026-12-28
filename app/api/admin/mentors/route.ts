@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { isAdmin } from "@/lib/auth";
+import { verifyAdmin } from "@/lib/auth";
 import { adminGetMentors, addMentor } from "@/lib/db/mentor";
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user || !(await isAdmin(user))) {
-      return NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
     }
 
     const mentors = await adminGetMentors();
@@ -24,11 +21,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user || !(await isAdmin(user))) {
-      return NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
+    const authResult = await verifyAdmin();
+    if (!authResult.authorized) {
+      return authResult.response || NextResponse.json({ success: false, message: "Forbidden: Admin privileges required" }, { status: 403 });
     }
 
     const body = await request.json();

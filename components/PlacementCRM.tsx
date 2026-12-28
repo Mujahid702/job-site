@@ -543,7 +543,9 @@ export default function PlacementCRM() {
     }));
 
     try {
-      const apiKey = typeof window !== "undefined" ? localStorage.getItem("gemini_api_key") || "" : "";
+      const apiKey = typeof window !== "undefined"
+        ? localStorage.getItem(getScopedKey("gemini_api_key", userId)) || localStorage.getItem("gemini_api_key") || ""
+        : "";
       const res = await fetch("/api/placement/insights", {
         method: "POST",
         headers: {
@@ -597,8 +599,14 @@ Based on the parameters analyzed:
     let atsRating = 72;
     let intAvg = 55;
     if (typeof window !== "undefined") {
-      atsRating = Number(localStorage.getItem("ats_score") || "72");
-      const interviewHistory = localStorage.getItem("interview_history");
+      atsRating = Number(
+        localStorage.getItem(getScopedKey("ats_score", userId)) ||
+        localStorage.getItem("ats_score") ||
+        "72"
+      );
+      const interviewHistory =
+        localStorage.getItem(getScopedKey("interview_history", userId)) ||
+        localStorage.getItem("interview_history");
       if (interviewHistory) {
         try {
           const list = JSON.parse(interviewHistory);
@@ -610,7 +618,9 @@ Based on the parameters analyzed:
     }
 
     try {
-      const apiKey = typeof window !== "undefined" ? localStorage.getItem("gemini_api_key") || "" : "";
+      const apiKey = typeof window !== "undefined"
+        ? localStorage.getItem(getScopedKey("gemini_api_key", userId)) || localStorage.getItem("gemini_api_key") || ""
+        : "";
       const res = await fetch("/api/placement/insights", {
         method: "POST",
         headers: {

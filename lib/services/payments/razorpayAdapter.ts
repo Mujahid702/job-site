@@ -9,7 +9,25 @@ export class RazorpayAdapter implements PaymentProvider {
     return { keyId, keySecret };
   }
 
+  /**
+   * Determine if the application is running in an active production environment.
+   */
+  private isProduction(): boolean {
+    return (
+      process.env.NODE_ENV === "production" ||
+      process.env.NEXT_PUBLIC_APP_ENV === "prod" ||
+      process.env.VERCEL_ENV === "production"
+    );
+  }
+
+  /**
+   * Sandbox mode is allowed ONLY in local development or staging where Razorpay keys are absent.
+   * In production, sandbox fallback is strictly disabled to prevent payment bypass.
+   */
   private isSandbox(): boolean {
+    if (this.isProduction()) {
+      return false;
+    }
     return !this.getKeys();
   }
 
@@ -49,8 +67,12 @@ export class RazorpayAdapter implements PaymentProvider {
       };
     }
 
+    if (!keys) {
+      throw new Error("Razorpay keys are not configured. Payments cannot be processed.");
+    }
+
     try {
-      const basicAuth = Buffer.from(`${keys!.keyId}:${keys!.keySecret}`).toString('base64');
+      const basicAuth = Buffer.from(`${keys.keyId}:${keys.keySecret}`).toString('base64');
       const response = await fetch('https://api.razorpay.com/v1/orders', {
         method: 'POST',
         headers: {
@@ -91,6 +113,7 @@ export class RazorpayAdapter implements PaymentProvider {
     razorpay_order_id: string;
     razorpay_payment_id: string;
     razorpay_signature: string;
+    userId?: string;
   }): Promise<{
     success: boolean;
     transactionId: string;
@@ -112,23 +135,36 @@ export class RazorpayAdapter implements PaymentProvider {
       };
     }
 
+    if (!keys?.keySecret) {
+      console.error('[Razorpay Adapter] RAZORPAY_KEY_SECRET missing. Cannot verify payment.');
+      return {
+        success: false,
+        transactionId: '',
+        reference: '',
+        amount: 0,
+        currency: 'INR'
+      };
+    }
+
     try {
-      // 1. Verify cryptographic signature
+      // 1. Verify cryptographic signature in constant time
       const text = `${payload.razorpay_order_id}|${payload.razorpay_payment_id}`;
       const generatedSignature = crypto
-        .createHmac('sha256', keys!.keySecret)
+        .createHmac('sha256', keys.keySecret)
         .update(text)
         .digest('hex');
 
-      const success = generatedSignature === payload.razorpay_signature;
+      const genBuf = Buffer.from(generatedSignature, 'utf8');
+      const recBuf = Buffer.from(payload.razorpay_signature || '', 'utf8');
+      const isSignatureValid = genBuf.length === recBuf.length && crypto.timingSafeEqual(genBuf, recBuf);
 
-      if (!success) {
+      if (!isSignatureValid) {
         throw new Error('Razorpay signature verification failed');
       }
 
       // 2. Fetch payment details from Razorpay to get the exact amount
-      const basicAuth = Buffer.from(`${keys!.keyId}:${keys!.keySecret}`).toString('base64');
-      const response = await fetch(`https://api.razorpay.com/v1/payments/${payload.razorpay_payment_id}`, {
+      const basicAuth = Buffer.from(`${keys.keyId}:${keys.keySecret}`).toString('base64');
+      const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(payload.razorpay_payment_id)}`, {
         method: 'GET',
         headers: {
           'Authorization': `Basic ${basicAuth}`
@@ -140,9 +176,11 @@ export class RazorpayAdapter implements PaymentProvider {
       }
 
       const payment = await response.json();
+      const isCaptured = payment.status === 'captured' || payment.status === 'authorized';
+      const matchesUser = !payload.userId || payment.notes?.userId === payload.userId;
 
       return {
-        success: true,
+        success: isCaptured && matchesUser,
         transactionId: payload.razorpay_payment_id,
         reference: payload.razorpay_order_id,
         amount: payment.amount / 100,

@@ -246,14 +246,8 @@ export async function logAnalyticsEvent(eventType: string, userId?: string, meta
       if (userId && userId !== "guest-user") {
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          const email = user.email || "";
-          const role = user.user_metadata?.role || "";
-          isAdminUser = 
-            email === "admin@example.com" ||
-            email === "buggedbrain2026@gmail.com" ||
-            email === "mujjumujahid1992@gmail.com" ||
-            role === "admin" ||
-            role === "super_admin";
+          const { isAdmin } = await import("@/lib/auth");
+          isAdminUser = await isAdmin(user);
         }
       }
       

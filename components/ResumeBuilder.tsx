@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   Award,
   Layers,
+  CheckCircle2,
   FileCheck,
   ChevronDown,
   ChevronUp,
@@ -35,6 +36,7 @@ import {
   ListOrdered
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getScopedKey } from "@/lib/security/LocalStorage";
 import RemainingUsageBadge from "./RemainingUsageBadge";
 import UpgradeBanner from "./UpgradeBanner";
 
@@ -138,6 +140,12 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
   const [latexCode, setLatexCode] = useState<string>("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [importedAtsAudit, setImportedAtsAudit] = useState<{
+    atsScore: number;
+    resumeName: string;
+    timestamp?: string;
+  } | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
   
   // Versioning state
@@ -328,35 +336,123 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
   // Import ATS scan cache data
   const handleImportAtsData = async () => {
     setIsProcessing(true);
-    setProcessingStep("Searching for scanned resume cache...");
+    setProcessingStep("Searching for your latest ATS scan cache...");
     setErrorMsg(null);
+    setSuccessMessage(null);
 
-    let cachedText = localStorage.getItem("last_analyzed_resume_text_" + (userId || "guest"));
-
-    if (!cachedText && userId) {
-      try {
-        const { data: scans } = await supabase
-          .from("resume_scans")
-          .select("analysis")
-          .eq("user_id", userId)
-          .order("created_at", { ascending: false })
-          .limit(1);
-
-        if (scans && scans.length > 0) {
-          cachedText = scans[0].analysis?.rawText || "";
+    try {
+      // 1. Resolve currently authenticated user
+      let currentUid = userId;
+      if (!currentUid) {
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        if (currentUser) {
+          currentUid = currentUser.id;
+          setUserId(currentUser.id);
         }
-      } catch (dbErr) {
-        console.error("Failed to fetch scan from Supabase:", dbErr);
       }
-    }
 
-    if (!cachedText) {
+      let cachedText: string = "";
+      let foundAtsScore: number | null = null;
+      let resumeTitle: string = "Analyzed Resume";
+      let scanTimestamp: string | null = null;
+
+      // 2. Query Supabase resume_scans for the authenticated user (strict user data isolation)
+      if (currentUid && currentUid !== "guest") {
+        try {
+          const { data: scans, error: scanErr } = await supabase
+            .from("resume_scans")
+            .select("id, resume_name, ats_score, role_fit_score, analysis, created_at")
+            .eq("user_id", currentUid)
+            .order("created_at", { ascending: false })
+            .limit(1);
+
+          if (!scanErr && scans && scans.length > 0) {
+            const latestScan = scans[0];
+            const rawAnalysis = latestScan.analysis;
+            let textCandidate = "";
+            if (typeof rawAnalysis === "object" && rawAnalysis !== null) {
+              textCandidate = rawAnalysis.rawText || rawAnalysis.raw_text || rawAnalysis.resumeText || "";
+            } else if (typeof rawAnalysis === "string") {
+              try {
+                const parsed = JSON.parse(rawAnalysis);
+                textCandidate = parsed.rawText || parsed.raw_text || parsed.resumeText || rawAnalysis;
+              } catch {
+                textCandidate = rawAnalysis;
+              }
+            }
+
+            if (textCandidate && textCandidate.trim().length >= 40) {
+              cachedText = textCandidate.trim();
+              foundAtsScore = typeof latestScan.ats_score === "number" ? latestScan.ats_score : (rawAnalysis?.atsScore || null);
+              resumeTitle = latestScan.resume_name || "Analyzed Resume";
+              scanTimestamp = latestScan.created_at || null;
+            }
+          }
+        } catch (dbErr) {
+          console.warn("Could not query resume_scans from Supabase:", dbErr);
+        }
+      }
+
+      // 3. Fallback to localStorage cached text (scoped to user)
+      if (!cachedText) {
+        const scopedKey = getScopedKey("last_analyzed_resume_text", currentUid);
+        const legacyKey = "last_analyzed_resume_text_" + (currentUid || "guest");
+        const candidate = localStorage.getItem(scopedKey) || localStorage.getItem(legacyKey);
+        if (candidate && candidate.trim().length >= 40) {
+          cachedText = candidate.trim();
+          resumeTitle = localStorage.getItem(getScopedKey("last_analyzed_resume_name", currentUid)) || "Analyzed Resume";
+          scanTimestamp = localStorage.getItem(getScopedKey("last_analyzed_resume_timestamp", currentUid)) || null;
+          const scoreStr = localStorage.getItem(getScopedKey("ats_score", currentUid));
+          if (scoreStr) foundAtsScore = Number(scoreStr);
+        }
+      }
+
+      // 4. Fallback to snapshots cache
+      if (!cachedText) {
+        try {
+          const snapsRaw = localStorage.getItem(getScopedKey("resume_os_snapshots", currentUid)) || localStorage.getItem("resume_os_snapshots_" + currentUid);
+          if (snapsRaw) {
+            const parsedSnaps = JSON.parse(snapsRaw);
+            if (Array.isArray(parsedSnaps) && parsedSnaps.length > 0) {
+              const latestSnap = parsedSnaps[parsedSnaps.length - 1];
+              if (latestSnap?.rawText && latestSnap.rawText.trim().length >= 40) {
+                cachedText = latestSnap.rawText.trim();
+                foundAtsScore = typeof latestSnap.atsScore === "number" ? latestSnap.atsScore : foundAtsScore;
+                resumeTitle = latestSnap.version || resumeTitle;
+              }
+            }
+          }
+        } catch (parseErr) {
+          console.warn("Failed to parse snapshots from localStorage:", parseErr);
+        }
+      }
+
+      // 5. If no valid cache exists, inform user clearly
+      if (!cachedText || cachedText.length < 40) {
+        setIsProcessing(false);
+        setErrorMsg("No previously analyzed resume found for your account. Please analyze your resume in the ATS Resume Analyzer first, or upload a PDF/DOCX file directly.");
+        return;
+      }
+
+      // 6. Record imported ATS score audit
+      if (foundAtsScore !== null) {
+        setImportedAtsAudit({
+          atsScore: foundAtsScore,
+          resumeName: resumeTitle,
+          timestamp: scanTimestamp || new Date().toISOString()
+        });
+        if (onScoreUpdate) {
+          onScoreUpdate(foundAtsScore);
+        }
+      }
+
+      // 7. Process text to structure profile
+      await handleProcessText(cachedText, foundAtsScore, resumeTitle);
+    } catch (err: any) {
+      console.error("Error importing ATS data:", err);
+      setErrorMsg(err.message || "Failed to import ATS cache data.");
       setIsProcessing(false);
-      setErrorMsg("No previously analyzed resume text found. Please upload a file here instead, or run a check on the ATS Resume Analyzer first.");
-      return;
     }
-
-    await handleProcessText(cachedText);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -369,6 +465,7 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
       setIsProcessing(true);
       setProcessingStep("Reading uploaded resume...");
       setErrorMsg(null);
+      setSuccessMessage(null);
 
       try {
         // First, extract text using evaluate endpoint
@@ -381,8 +478,9 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
         if (!evaluateRes.ok) throw new Error(evaluateData.message || evaluateData.error || "Failed to parse file.");
         
         if (evaluateData.rawText) {
+          localStorage.setItem(getScopedKey("last_analyzed_resume_text", userId), evaluateData.rawText);
           localStorage.setItem("last_analyzed_resume_text_" + (userId || "guest"), evaluateData.rawText);
-          handleProcessText(evaluateData.rawText);
+          await handleProcessText(evaluateData.rawText, evaluateData.atsScore || null, file.name);
         }
       } catch (err: any) {
         console.error(err);
@@ -397,9 +495,9 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
     }
   };
 
-  const handleProcessText = async (rawText: string) => {
+  const handleProcessText = async (rawText: string, atsScore?: number | null, resumeName?: string) => {
     setIsProcessing(true);
-    setProcessingStep("Analyzing raw resume structure...");
+    setProcessingStep("Analyzing raw resume structure with AI parser...");
     setErrorMsg(null);
 
     try {
@@ -425,7 +523,9 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
       }
 
       setProfile(normalizeProfileData(data.data));
-      setSuccessMessage("Resume imported successfully!");
+      const scoreNotice = atsScore !== null && atsScore !== undefined ? ` (ATS Score: ${atsScore}/100)` : "";
+      const nameNotice = resumeName ? ` "${resumeName}"` : "";
+      setSuccessMessage(`Successfully imported ATS cache${nameNotice}${scoreNotice}! Profile structured and loaded into LaTeX builder.`);
       import("@/components/RemainingUsageBadge").then(({ triggerBadgeRefresh }) => triggerBadgeRefresh());
     } catch (err: any) {
       console.error(err);
@@ -488,9 +588,7 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
     }
   };
 
-  const setSuccessMessage = (msg: string) => {
-    alert(msg); // Simple UI callback
-  };
+
 
   // Section ordering handlers
   const moveSection = (index: number, direction: "up" | "down") => {
@@ -1007,6 +1105,55 @@ export default function ResumeBuilder({ onScoreUpdate, onTabChange }: { onScoreU
                 />
               </button>
             </div>
+
+            {/* Processing State Indicator */}
+            {isProcessing && (
+              <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center gap-2.5 text-xs font-bold text-indigo-700 animate-pulse">
+                <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-indigo-600" />
+                <span>{processingStep || "Processing..."}</span>
+              </div>
+            )}
+
+            {/* Error Message */}
+            {errorMsg && (
+              <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-2.5 text-xs font-bold text-rose-700">
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <span className="block text-[10px] uppercase font-black text-rose-800 tracking-wider">Import Notice</span>
+                  <span>{errorMsg}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Success Message */}
+            {successMessage && (
+              <div className="p-3.5 bg-emerald-50 border border-emerald-100 rounded-2xl flex items-start gap-2.5 text-xs font-bold text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <span className="block text-[10px] uppercase font-black text-emerald-900 tracking-wider">Success</span>
+                  <span>{successMessage}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Imported ATS Audit Status */}
+            {importedAtsAudit && (
+              <div className="p-3.5 bg-slate-900 text-white rounded-2xl flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-black">
+                    <Award className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-[9px] uppercase font-black text-indigo-400 tracking-wider block">Imported ATS Audit</span>
+                    <span className="font-bold text-slate-200 truncate max-w-[180px] block">{importedAtsAudit.resumeName}</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-base font-black text-emerald-400">{importedAtsAudit.atsScore}</span>
+                  <span className="text-[9px] text-slate-400 font-bold block">/ 100</span>
+                </div>
+              </div>
+            )}
 
             {hasCachedJd && (
               <div className="p-4 bg-slate-900 text-white rounded-3xl space-y-3 relative overflow-hidden">
